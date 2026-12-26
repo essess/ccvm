@@ -1,0 +1,9 @@
+{
+  "inputs": [{"id": 1, "name": "x", "type": "f32"}, {"id": 2, "name": "y", "type": "f32"}],
+  "nodes": [
+    {"id":"sum1","op":"ADD","a":"x","b":"y"},
+    {"id":"sum2","op":"ADD","a":"x","b":"y"},
+    {"id":"prod","op":"MUL","a":"sum1","b":"sum2"}
+  ],
+  "outputs": [{"id": 10, "name": "out", "type": "f32", "src": "prod"}]
+}

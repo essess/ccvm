@@ -1,0 +1,19 @@
+{
+  "inputs": [{"id": 1, "name": "x", "type": "f32"}],
+  "nodes": [
+    {"id":"c2","op":"CONST","value":2.0},
+    {"id":"c3","op":"CONST","value":3.0},
+    {"id":"folded","op":"ADD","a":"c2","b":"c3"},
+    {"id":"mul1","op":"MUL","a":"x","b":"folded"},
+    {"id":"c2b","op":"CONST","value":2.0},
+    {"id":"c3b","op":"CONST","value":3.0},
+    {"id":"folded2","op":"ADD","a":"c2b","b":"c3b"},
+    {"id":"mul2","op":"MUL","a":"x","b":"folded2"},
+    {"id":"sum","op":"ADD","a":"mul1","b":"mul2"},
+    {"id":"one","op":"CONST","value":1.0},
+    {"id":"id1","op":"MUL","a":"sum","b":"one"},
+    {"id":"dead1","op":"CONST","value":999.0},
+    {"id":"dead2","op":"MUL","a":"dead1","b":"x"}
+  ],
+  "outputs": [{"id": 10, "name": "y", "type": "f32", "src": "id1"}]
+}

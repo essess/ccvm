@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="520" viewBox="0 0 820 520" font-family="monospace" font-size="13">
+  <title>ccvm host operation flow</title>
+  <rect width="820" height="520" fill="#ffffff"/>
+
+  <text x="410" y="30" text-anchor="middle" font-size="18" font-weight="bold">ccvm host operation flow</text>
+
+  <!-- Init -->
+  <rect x="40" y="60" width="220" height="90" fill="#dbeafe" stroke="#1e40af" rx="6"/>
+  <text x="150" y="85" text-anchor="middle" font-weight="bold">1. Init</text>
+  <text x="55" y="105">ccvm_program_load(blob)</text>
+  <text x="55" y="125">ccvm_init(vm, prog, slots, state)</text>
+  <text x="55" y="145" font-size="11" fill="#444">slots zeroed; state seeded from blob</text>
+
+  <!-- Startup -->
+  <rect x="300" y="60" width="220" height="90" fill="#dcfce7" stroke="#166534" rx="6"/>
+  <text x="410" y="85" text-anchor="middle" font-weight="bold">2. Startup</text>
+  <text x="315" y="105">host sets ALL inputs</text>
+  <text x="315" y="125">(defaults)</text>
+  <text x="315" y="145" font-size="11" fill="#444">via id/index -&gt; slots</text>
+
+  <!-- Normal loop -->
+  <rect x="560" y="60" width="220" height="90" fill="#fef9c3" stroke="#854d0e" rx="6"/>
+  <text x="670" y="85" text-anchor="middle" font-weight="bold">3. Normal (repeat)</text>
+  <text x="575" y="105">update desired inputs only</text>
+  <text x="575" y="125">ccvm_eval(vm, dt_ms)</text>
+  <text x="575" y="145">read desired outputs</text>
+
+  <!-- arrows -->
+  <line x1="260" y1="105" x2="300" y2="105" stroke="#333" marker-end="url(#a)"/>
+  <line x1="520" y1="105" x2="560" y2="105" stroke="#333" marker-end="url(#a)"/>
+  <line x1="670" y1="150" x2="670" y2="185" stroke="#333" marker-end="url(#a)"/>
+  <line x1="670" y1="185" x2="410" y2="185" stroke="#333"/>
+  <line x1="410" y1="185" x2="410" y2="150" stroke="#333" marker-end="url(#a)"/>
+
+  <!-- persistence note -->
+  <rect x="40" y="210" width="740" height="70" fill="#f3f4f6" stroke="#374151" rx="6"/>
+  <text x="410" y="235" text-anchor="middle" font-weight="bold">State persistence</text>
+  <text x="55" y="255">No reset between evals: slots/inputs/state persist. Only ccvm_init() wipes/resets internal state.</text>
+  <text x="55" y="275" font-size="11" fill="#444">Unchanged inputs keep last value; host may update as few as one channel per eval.</text>
+
+  <!-- zero-copy note -->
+  <rect x="40" y="300" width="740" height="70" fill="#e0e7ff" stroke="#3730a3" rx="6"/>
+  <text x="410" y="325" text-anchor="middle" font-weight="bold">Zero-copy dataflow</text>
+  <text x="55" y="345">Internal functions share slots (aliasing); host indexes slots directly by id/index. No per-eval copies.</text>
+  <text x="55" y="365" font-size="11" fill="#444">External I/O resolved once at load/swap via id -&gt; index maps.</text>
+
+  <defs>
+    <marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L6,3 z" fill="#333"/>
+    </marker>
+  </defs>
+</svg>
