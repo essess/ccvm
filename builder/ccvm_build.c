@@ -384,15 +384,13 @@ static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level
     if (n->op == CCVM_OP_SUB) {
         if (bconst && bv == 0.0f) { n->op = 0xFFFF; n->has_b=0; return; }
     }
+    /* Not folded, because the VM result is not a constant when x is NaN or infinite:
+     * x*0, 0/x, x-x and the float self-compares (NaN*0 is NaN, inf-inf is NaN, NaN==NaN is 0). */
     if (n->op == CCVM_OP_MUL) {
-        if ((aconst && av == 0.0f) || (bconst && bv == 0.0f)) {
-            n->op = CCVM_OP_CONST; n->has_const = 1; n->const_value = 0.0f; n->has_a=0; n->has_b=0; return;
-        }
         if (aconst && av == 1.0f) { n->op = 0xFFFF; n->a_node = n->b_node; n->has_b=0; return; }
         if (bconst && bv == 1.0f) { n->op = 0xFFFF; n->has_b=0; return; }
     }
     if (n->op == CCVM_OP_DIV) {
-        if (aconst && av == 0.0f) { n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return; }
         if (bconst && bv == 1.0f) { n->op = 0xFFFF; n->has_b=0; return; }
     }
     /* double neg / not. NOT(NOT(x)) is x only when x is already 0 or 1: for any other
@@ -406,15 +404,8 @@ static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level
     }
     /* No cast round-trip elimination: f32 -> i32 -> f32 truncates, and i32 -> f32 -> i32
      * rounds above 2^24, so neither pair is the identity. */
-    /* x - x => 0, x xor x => 0 */
-    if ((n->op == CCVM_OP_SUB || n->op == CCVM_OP_XOR) && n->has_a && n->has_b && n->a_node == n->b_node) {
-        n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return;
-    }
-    /* self-compare */
-    if ((n->op == CCVM_OP_CMP_EQ || n->op == CCVM_OP_CMP_LE || n->op == CCVM_OP_CMP_GE) && n->has_a && n->has_b && n->a_node == n->b_node) {
-        n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=1.0f; n->has_a=0; n->has_b=0; return;
-    }
-    if ((n->op == CCVM_OP_CMP_NE || n->op == CCVM_OP_CMP_LT || n->op == CCVM_OP_CMP_GT) && n->has_a && n->has_b && n->a_node == n->b_node) {
+    /* x xor x => 0 (logical xor: both sides are "non-zero" or both are not, NaN included) */
+    if (n->op == CCVM_OP_XOR && n->has_a && n->has_b && n->a_node == n->b_node) {
         n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return;
     }
 

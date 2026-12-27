@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 #include "unity.h"
 #include "ccvm.h"
 #include "ccvm_build.h"
@@ -300,6 +301,34 @@ static void test_double_not_only_folds_for_bools(void) {
     free(blob); ccvm_build_free(b);
 }
 
+static void graph_nonfinite(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t c0 = ccvm_build_const_f32(b, 0.0f);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_MUL, x, c0));
+    ccvm_build_output(b, 11, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_DIV, c0, x));
+    ccvm_build_output(b, 12, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_SUB, x, x));
+    ccvm_build_output(b, 13, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_EQ, x, x));
+    ccvm_build_output(b, 14, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_NE, x, x));
+    ccvm_build_output(b, 15, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_LE, x, x));
+    ccvm_build_output(b, 16, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_GE, x, x));
+    ccvm_build_output(b, 17, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_LT, x, x));
+    ccvm_build_output(b, 18, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_GT, x, x));
+    ccvm_build_output(b, 19, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_XOR, x, x));
+}
+static void test_identities_match_o0_for_nan_and_inf(void) {
+    const float in[] = { NAN, INFINITY, -INFINITY, 2.5f, 0.0f };
+    for (size_t k = 0; k < sizeof(in)/sizeof(in[0]); k++) {
+        for (uint32_t out = 0; out < 10; out++) {
+            float want = build_eval(graph_nonfinite, CCVM_OPT_O0, val_f(in[k]), out).f;
+            for (int opt = CCVM_OPT_O1; opt <= CCVM_OPT_O2; opt++) {
+                float got = build_eval(graph_nonfinite, opt, val_f(in[k]), out).f;
+                if (isnan(want)) TEST_ASSERT_TRUE(isnan(got));
+                else TEST_ASSERT_EQUAL_FLOAT(want, got);
+            }
+        }
+    }
+}
+
 static void test_o0_keeps_dead_code(void) {
     ccvm_builder_t *b = ccvm_build_new();
     ccvm_build_set_opt(b, CCVM_OPT_O0);
@@ -570,6 +599,7 @@ int main(void) {
     RUN_TEST(test_cse_keeps_distinct_i32_consts);
     RUN_TEST(test_cast_round_trip_is_kept);
     RUN_TEST(test_double_not_only_folds_for_bools);
+    RUN_TEST(test_identities_match_o0_for_nan_and_inf);
     RUN_TEST(test_o0_keeps_dead_code);
     RUN_TEST(test_const_fold_unary_binary);
     RUN_TEST(test_golden_blob_size_stable);
