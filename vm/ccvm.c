@@ -506,11 +506,25 @@ void ccvm_eval(ccvm_t *vm, float dt_ms) {
             *st = (uint32_t)v; set_i(vm,ins->dst,v);
         } NEXT();
         L_CCVM_OP_TIMER_MS: {
-            uint32_t *st = state_u(vm, ins->a); if(!st){ set_f(vm,ins->dst,0); NEXT(); }
+            /* state: [whole ms (u32, saturating), fraction of a ms (f32, below 1)].
+             * One float cannot hold the count: it stops advancing at 2^24 ms. */
+            uint32_t *st = state_u(vm, ins->a);
+            uint32_t *st_fr = state_u(vm, (uint16_t)(ins->a+1));
+            if (!st || !st_fr) { set_f(vm,ins->dst,0); NEXT(); }
             bool run = slot_f(vm,ins->b)!=0.0f; bool reset = slot_f(vm,ins->c)!=0.0f;
-            float acc = state_f(vm,ins->a);
-            if (reset) acc = 0.0f; else if (run) acc += dt_ms;
-            set_state_f(vm,ins->a,acc); set_f(vm,ins->dst,acc);
+            uint32_t whole = *st;
+            float frac = state_f(vm,(uint16_t)(ins->a+1));
+            if (reset) { whole = 0u; frac = 0.0f; }
+            else if (run && dt_ms > 0.0f) {
+                frac += dt_ms;
+                if (frac >= 1.0f) {
+                    uint32_t w = (frac >= 4294967040.0f) ? 4294967040u : (uint32_t)frac;
+                    frac -= (float)w;
+                    whole = (w > UINT32_MAX - whole) ? UINT32_MAX : whole + w;
+                }
+            }
+            *st = whole; set_state_f(vm,(uint16_t)(ins->a+1),frac);
+            set_f(vm,ins->dst,(float)whole + frac);
         } NEXT();
         L_CCVM_OP_LPF_1P: {
             uint32_t *st = state_u(vm, ins->a); if(!st){ set_f(vm,ins->dst,0); NEXT(); }
@@ -819,11 +833,25 @@ void ccvm_eval(ccvm_t *vm, float dt_ms) {
             *st = (uint32_t)v; set_i(vm,ins->dst,v);
         } break;
         case CCVM_OP_TIMER_MS: {
-            uint32_t *st = state_u(vm, ins->a); if(!st){ set_f(vm,ins->dst,0); break; }
+            /* state: [whole ms (u32, saturating), fraction of a ms (f32, below 1)].
+             * One float cannot hold the count: it stops advancing at 2^24 ms. */
+            uint32_t *st = state_u(vm, ins->a);
+            uint32_t *st_fr = state_u(vm, (uint16_t)(ins->a+1));
+            if (!st || !st_fr) { set_f(vm,ins->dst,0); break; }
             bool run = slot_f(vm,ins->b)!=0.0f; bool reset = slot_f(vm,ins->c)!=0.0f;
-            float acc = state_f(vm,ins->a);
-            if (reset) acc = 0.0f; else if (run) acc += dt_ms;
-            set_state_f(vm,ins->a,acc); set_f(vm,ins->dst,acc);
+            uint32_t whole = *st;
+            float frac = state_f(vm,(uint16_t)(ins->a+1));
+            if (reset) { whole = 0u; frac = 0.0f; }
+            else if (run && dt_ms > 0.0f) {
+                frac += dt_ms;
+                if (frac >= 1.0f) {
+                    uint32_t w = (frac >= 4294967040.0f) ? 4294967040u : (uint32_t)frac;
+                    frac -= (float)w;
+                    whole = (w > UINT32_MAX - whole) ? UINT32_MAX : whole + w;
+                }
+            }
+            *st = whole; set_state_f(vm,(uint16_t)(ins->a+1),frac);
+            set_f(vm,ins->dst,(float)whole + frac);
         } break;
         case CCVM_OP_LPF_1P: {
             uint32_t *st = state_u(vm, ins->a); if(!st){ set_f(vm,ins->dst,0); break; }

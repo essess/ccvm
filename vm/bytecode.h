@@ -5,7 +5,8 @@
 #include <stdint.h>
 
 #define CCVM_MAGIC   0x4343564Du /* "CCVM" */
-#define CCVM_VERSION 2u
+/* 3: TIMER_MS takes two state words (was one). Blobs built for version 2 are rejected. */
+#define CCVM_VERSION 3u
 
 #define CCVM_TYPE_F32 0u
 #define CCVM_TYPE_I32 1u
@@ -73,7 +74,7 @@ typedef enum {
     CCVM_OP_MIN_HOLD,     /* dst, state_idx, in_slot, reset_slot */
     CCVM_OP_MAX_HOLD,     /* dst, state_idx, in_slot, reset_slot */
     CCVM_OP_COUNTER,      /* dst, state_idx, inc_slot, dec_slot, reset_slot (i32 state) */
-    CCVM_OP_TIMER_MS,     /* dst, state_idx, run_slot, reset_slot (accumulates dt_ms) */
+    CCVM_OP_TIMER_MS,     /* dst, state_idx (2 words), run_slot, reset_slot (accumulates dt_ms) */
     CCVM_OP_LPF_1P,       /* dst, state_idx, in_slot, alpha_const */
     CCVM_OP_COUNT
 } ccvm_op_t;

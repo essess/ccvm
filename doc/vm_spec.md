@@ -37,7 +37,7 @@ Optional compile-time hooks (`CCVM_ENABLE_HOOKS`): `ccvm_hooks_t`, `ccvm_set_hoo
 
 ### Constants
 - Magic: `CCVM_MAGIC` = `0x4343564D` (`"CCVM"`)
-- Version: `CCVM_VERSION` = `2`
+- Version: `CCVM_VERSION` = `3` (version 2 blobs are rejected: `TIMER_MS` grew from one state word to two)
 
 ### Header (`ccvm_header_t`)
 Fields: `magic, version, instr_count, slot_count, state_words, const_count, input_count, output_count, table_count, reserved` (all u16 counts except magic/version u32).

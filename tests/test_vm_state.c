@@ -210,6 +210,43 @@ static void test_flash_off_time(void) {
     }
 }
 
+static void test_timer_ms(void) {
+    /* slot0 = run, slot1 = reset, slot2 = out; state: [whole ms, fraction] */
+    uint8_t buf[256]; D in[2]={{1,0,CCVM_TYPE_F32},{2,1,CCVM_TYPE_F32}}; D out={3,2,CCVM_TYPE_F32};
+    I ins[2]; memset(ins,0,sizeof(ins));
+    ins[0].op=CCVM_OP_TIMER_MS; ins[0].dst=2; ins[0].a=0; ins[0].b=0; ins[0].c=1;
+    ins[1].op=CCVM_OP_END;
+    size_t sz = build_blob(buf,sizeof(buf),ins,2,NULL,0,in,2,&out,1,3,2);
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(buf,(uint32_t)sz,&prog));
+    ccvm_value_t slots[4]; uint32_t state[4]; ccvm_t vm; ccvm_init(&vm,&prog,slots,state);
+    ccvm_value_t one; one.f=1; ccvm_value_t zero; zero.f=0;
+    ccvm_set_input(&vm,0,one); ccvm_set_input(&vm,1,zero);
+
+    /* sub-millisecond steps add up */
+    for (int i=0;i<10000;i++) ccvm_eval(&vm,0.1f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f,1000.0f,ccvm_get_output(&vm,0).f);
+
+    /* stopped: holds */
+    ccvm_set_input(&vm,0,zero); ccvm_eval(&vm,5); ccvm_set_input(&vm,0,one);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f,1000.0f,ccvm_get_output(&vm,0).f);
+
+    /* past 2^24 ms (4.66 h) a float accumulator stops: x + 1 == x. Start there. */
+    state[0]=16777216u; state[1]=0;
+    for (int i=0;i<4;i++) ccvm_eval(&vm,1);
+    TEST_ASSERT_EQUAL_UINT32(16777220u,state[0]);
+    TEST_ASSERT_EQUAL_FLOAT(16777220.0f,ccvm_get_output(&vm,0).f);
+
+    /* saturates instead of wrapping (49.7 days) */
+    state[0]=0xFFFFFFFEu; state[1]=0;
+    ccvm_eval(&vm,5);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu,state[0]);
+
+    /* reset wins */
+    ccvm_set_input(&vm,1,one); ccvm_eval(&vm,1);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f,ccvm_get_output(&vm,0).f);
+    TEST_ASSERT_EQUAL_UINT32(0u,state[0]);
+}
+
 static void test_table1d(void) {
     /* build manually with table */
     uint8_t buf[512]; memset(buf,0,sizeof(buf));
@@ -331,6 +368,7 @@ int main(void) {
     RUN_TEST(test_pulse);
     RUN_TEST(test_flash);
     RUN_TEST(test_flash_off_time);
+    RUN_TEST(test_timer_ms);
     RUN_TEST(test_table1d);
     RUN_TEST(test_table2d);
     RUN_TEST(test_hysteresis_cooling_polarity);
