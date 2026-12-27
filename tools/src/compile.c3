@@ -12,6 +12,7 @@ extern fn uint  ccvm_build_input(void* b, uint io_id, ushort type);
 extern fn uint  ccvm_build_const_f32(void* b, float value);
 extern fn uint  ccvm_build_op1(void* b, ushort op, uint a);
 extern fn uint  ccvm_build_op2(void* b, ushort op, uint a, uint b_node);
+extern fn uint  ccvm_build_scale(void* b, uint a, float factor, float offset);
 extern fn void  ccvm_build_output(void* b, uint io_id, ushort type, uint src);
 extern fn bool  ccvm_build_emit_file(void* b, ZString path);
 extern fn ZString ccvm_build_error(void* b);
@@ -148,6 +149,12 @@ fn void run_compile(String[] args) {
                 if (op_s == "CONST") {
                     double v = obj.get_float("value") ?? 0.0;
                     r = ccvm_build_const_f32(b, (float)v);
+                } else if (op_s == "SCALE") {
+                    /* out = a * factor + offset; both are constants, not node names */
+                    String a_name = obj.get_string("a") ?? "";
+                    double factor = obj.get_float("factor") ?? 1.0;
+                    double offset = obj.get_float("offset") ?? 0.0;
+                    r = ccvm_build_scale(b, lookup_ref(&refs, a_name), (float)factor, (float)offset);
                 } else {
                     ushort op = op_from_name(op_s);
                     String a_name = obj.get_string("a") ?? "";

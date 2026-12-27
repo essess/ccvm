@@ -135,6 +135,7 @@ ccvm_ref_t ccvm_build_const_i32(ccvm_builder_t *b, int32_t value) {
 }
 
 ccvm_ref_t ccvm_build_op1(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a) {
+    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
     Node n; memset(&n, 0, sizeof(n));
     n.op = op; n.a_node = a; n.a_out = 0; n.has_a = 1;
     n.out_type = infer_out_type(b, op, a, UINT32_MAX);
@@ -142,6 +143,7 @@ ccvm_ref_t ccvm_build_op1(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a) {
 }
 
 ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node) {
+    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
     Node n; memset(&n, 0, sizeof(n));
     n.op = op; n.a_node = a; n.a_out = 0; n.has_a = 1;
     n.b_node = b_node; n.b_out = 0; n.has_b = 1;
@@ -150,6 +152,7 @@ ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref
 }
 
 ccvm_ref_t ccvm_build_op3(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node, ccvm_ref_t c_node) {
+    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
     Node n; memset(&n, 0, sizeof(n));
     n.op = op;
     n.a_node = a; n.a_out = 0; n.has_a = 1;
@@ -157,6 +160,14 @@ ccvm_ref_t ccvm_build_op3(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref
     n.c_node = c_node; n.c_out = 0; n.has_c = 1;
     n.out_type = infer_out_type(b, op, b_node, c_node);
     return make_ref(push_node(b, n));
+}
+
+ccvm_ref_t ccvm_build_scale(ccvm_builder_t *b, ccvm_ref_t in, float factor, float offset) {
+    Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_SCALE; n.a_node=in; n.has_a=1;
+    /* factor in const_value, offset bits in const_i32 (same convention as HYST/SLEW) */
+    n.const_value=factor; n.has_const=1; memcpy(&n.const_i32,&offset,4);
+    n.out_type=CCVM_TYPE_F32;
+    return make_ref(push_node(b,n));
 }
 
 ccvm_ref_t ccvm_build_edge_rise(ccvm_builder_t *b, ccvm_ref_t in) {
@@ -510,7 +521,10 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
                     continue;
                 }
                 if (m->has_a==n->has_a && m->has_b==n->has_b && m->has_c==n->has_c &&
-                    m->a_node==n->a_node && m->b_node==n->b_node && m->c_node==n->c_node && m->flags==n->flags) { found=(int)j; break; }
+                    m->a_node==n->a_node && m->b_node==n->b_node && m->c_node==n->c_node && m->flags==n->flags &&
+                    /* constants a node carries itself (SCALE factor/offset) */
+                    m->has_const==n->has_const && m->imm==n->imm && m->const_i32==n->const_i32 &&
+                    memcmp(&m->const_value,&n->const_value,sizeof(float))==0) { found=(int)j; break; }
             }
             if (found >= 0) { remap[i] = (uint32_t)found; continue; }
         }
@@ -658,6 +672,12 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
             uint32_t bits = node_const_bits(n);
             if (!find_or_add_const(consts,&const_count,1024,bits,&ci)) { free(instrs); free(emit_index); free(last_use); free(pinned); free(remap); free(alive); set_err(b,"too many consts"); return false; }
             ins.a = ci;
+        } else if (n->op == CCVM_OP_SCALE) {
+            uint16_t cf=0, co=0; uint32_t fb=0, ob=0; memcpy(&fb,&n->const_value,4); memcpy(&ob,&n->const_i32,4);
+            if (!find_or_add_const(consts,&const_count,1024,fb,&cf)) { free(instrs); free(emit_index); free(last_use); free(pinned); free(remap); free(alive); set_err(b,"too many consts"); return false; }
+            if (!find_or_add_const(consts,&const_count,1024,ob,&co)) { free(instrs); free(emit_index); free(last_use); free(pinned); free(remap); free(alive); set_err(b,"too many consts"); return false; }
+            if (n->has_a) { uint32_t rn = remap_ref(remap, n->a_node); if (rn < b->node_count) ins.a = b->nodes[rn].slot; }
+            ins.b=cf; ins.c=co;
         } else if (n->op == CCVM_OP_EDGE_RISE || n->op == CCVM_OP_EDGE_FALL) {
             ins.a = n->state_base;
             if (n->has_a) { uint32_t rn = remap_ref(remap, n->a_node); if (rn < b->node_count) ins.b = b->nodes[rn].slot; }

@@ -31,4 +31,11 @@ grep -q "overrides json opt" "$TMP/err.txt"
 "$TOOL" decompile "$TMP/o0.bb" | grep -q "instrs:"
 "$TOOL" decompile "$TMP/o2.bb" | grep -q "instrs:"
 
+# SCALE takes its factor and offset as constants
+cat > "$TMP/g3.json" <<'JSON'
+{"inputs":[{"id":1,"name":"a","type":"f32"}],"nodes":[{"id":"s","op":"SCALE","a":"a","factor":2.0,"offset":10.0}],"outputs":[{"id":2,"name":"y","type":"f32","src":"s"}]}
+JSON
+"$TOOL" compile "$TMP/g3.json" -o "$TMP/g3.bb"
+"$TOOL" decompile "$TMP/g3.bb" | grep -q "SCALE"
+
 echo "cli tests OK"

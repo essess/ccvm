@@ -329,6 +329,33 @@ static void test_identities_match_o0_for_nan_and_inf(void) {
     }
 }
 
+static void graph_scale(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    /* consts and a spare node first, so slot numbers and const indices differ */
+    ccvm_ref_t pad = ccvm_build_op2(b, CCVM_OP_ADD, x, ccvm_build_const_f32(b, 100.0f));
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_scale(b, x, 2.0f, 10.0f));
+    ccvm_build_output(b, 11, CCVM_TYPE_F32, ccvm_build_scale(b, x, 3.0f, 10.0f)); /* must not CSE with the first */
+    ccvm_build_output(b, 12, CCVM_TYPE_F32, ccvm_build_scale(b, x, 2.0f, -1.0f));
+    ccvm_build_output(b, 13, CCVM_TYPE_F32, pad);
+}
+static void test_builder_scale(void) {
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_FLOAT(18.0f,  build_eval(graph_scale, opt, val_f(4.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(22.0f,  build_eval(graph_scale, opt, val_f(4.0f), 1).f);
+        TEST_ASSERT_EQUAL_FLOAT(7.0f,   build_eval(graph_scale, opt, val_f(4.0f), 2).f);
+        TEST_ASSERT_EQUAL_FLOAT(104.0f, build_eval(graph_scale, opt, val_f(4.0f), 3).f);
+    }
+    /* the generic constructors pass node refs where SCALE reads constant indices */
+    ccvm_builder_t *b = ccvm_build_new();
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t r = ccvm_build_op3(b, CCVM_OP_SCALE, x, ccvm_build_const_f32(b, 2.0f), ccvm_build_const_f32(b, 10.0f));
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, r);
+    uint8_t *blob=NULL; size_t sz=0;
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    TEST_ASSERT_NOT_NULL(strstr(ccvm_build_error(b), "ccvm_build_scale"));
+    ccvm_build_free(b);
+}
+
 static void test_o0_keeps_dead_code(void) {
     ccvm_builder_t *b = ccvm_build_new();
     ccvm_build_set_opt(b, CCVM_OPT_O0);
@@ -610,6 +637,7 @@ int main(void) {
     RUN_TEST(test_typed_auto_cast);
     RUN_TEST(test_typed_builder);
     RUN_TEST(test_builder_table1d);
+    RUN_TEST(test_builder_scale);
     RUN_TEST(test_builder_timer_and_counter);
     RUN_TEST(test_builder_stateful);
     RUN_TEST(test_random_differential_o0_o2);

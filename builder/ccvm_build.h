@@ -35,6 +35,9 @@ ccvm_ref_t ccvm_build_const_i32(ccvm_builder_t *b, int32_t value);
 ccvm_ref_t ccvm_build_op1(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a);
 ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node);
 ccvm_ref_t ccvm_build_op3(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node, ccvm_ref_t c_node);
+/* out = in * factor + offset. SCALE keeps its factor and offset in the constant table,
+ * so it cannot be built with ccvm_build_op2/op3 (those pass node references). */
+ccvm_ref_t ccvm_build_scale(ccvm_builder_t *b, ccvm_ref_t in, float factor, float offset);
 /* Stateful helpers (allocate state words automatically). */
 ccvm_ref_t ccvm_build_edge_rise(ccvm_builder_t *b, ccvm_ref_t in);
 ccvm_ref_t ccvm_build_edge_fall(ccvm_builder_t *b, ccvm_ref_t in);
