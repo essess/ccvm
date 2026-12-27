@@ -356,6 +356,29 @@ static void test_builder_scale(void) {
     ccvm_build_free(b);
 }
 
+static void graph_i32_compares(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_I32);
+    ccvm_ref_t m1 = ccvm_build_const_i32(b, -1);
+    static const uint16_t ops[6] = { CCVM_OP_CMP_GT, CCVM_OP_CMP_GE, CCVM_OP_CMP_LT, CCVM_OP_CMP_LE, CCVM_OP_CMP_EQ, CCVM_OP_CMP_NE };
+    for (uint32_t i = 0; i < 6; i++) ccvm_build_output(b, 10 + i, CCVM_TYPE_BOOL, ccvm_build_op2(b, ops[i], x, m1));
+    /* the typed layer goes through the same constructor */
+    ccvm_typed_ref_t tx = ccvm_typed(x, CCVM_TY_I32), tm1 = ccvm_typed(m1, CCVM_TY_I32);
+    ccvm_typed_output(b, 20, ccvm_typed_gt(b, tx, tm1));
+}
+static void test_i32_compares(void) {
+    /* against -1: as float bits -1 is a NaN and every float compare with it is false */
+    static const int32_t xs[4] = { 3, -1, -7, 0 };
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        for (int k = 0; k < 4; k++) {
+            ccvm_value_t in; in.i = xs[k];
+            int32_t x = xs[k];
+            float want[7] = { x > -1, x >= -1, x < -1, x <= -1, x == -1, x != -1, x > -1 };
+            for (uint32_t out = 0; out < 7; out++)
+                TEST_ASSERT_EQUAL_FLOAT(want[out], build_eval(graph_i32_compares, opt, in, out).f);
+        }
+    }
+}
+
 static void test_o0_keeps_dead_code(void) {
     ccvm_builder_t *b = ccvm_build_new();
     ccvm_build_set_opt(b, CCVM_OPT_O0);
@@ -634,6 +657,7 @@ int main(void) {
     RUN_TEST(test_mux_const_fold);
     RUN_TEST(test_typed_i32_ops);
     RUN_TEST(test_typed_i32_const);
+    RUN_TEST(test_i32_compares);
     RUN_TEST(test_typed_auto_cast);
     RUN_TEST(test_typed_builder);
     RUN_TEST(test_builder_table1d);

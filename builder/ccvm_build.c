@@ -142,13 +142,34 @@ ccvm_ref_t ccvm_build_op1(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a) {
     return make_ref(push_node(b, n));
 }
 
-ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node) {
-    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
+static ccvm_ref_t push_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node) {
     Node n; memset(&n, 0, sizeof(n));
     n.op = op; n.a_node = a; n.a_out = 0; n.has_a = 1;
     n.b_node = b_node; n.b_out = 0; n.has_b = 1;
     n.out_type = infer_out_type(b, op, a, b_node);
     return make_ref(push_node(b, n));
+}
+
+static int both_i32(const ccvm_builder_t *b, ccvm_ref_t a, ccvm_ref_t b_node) {
+    return a < b->node_count && b_node < b->node_count &&
+           b->nodes[a].out_type == CCVM_TYPE_I32 && b->nodes[b_node].out_type == CCVM_TYPE_I32;
+}
+
+ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node) {
+    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
+    /* Only < and == have i32 opcodes (emit lowers CMP_LT/CMP_EQ to them). The float
+     * compares would read i32 bits as floats, where -1 is a NaN, so build the other
+     * four from those two. */
+    if (both_i32(b, a, b_node)) {
+        switch (op) {
+            case CCVM_OP_CMP_GT: return push_op2(b, CCVM_OP_CMP_LT_I32, b_node, a);
+            case CCVM_OP_CMP_GE: return ccvm_build_op1(b, CCVM_OP_NOT, push_op2(b, CCVM_OP_CMP_LT_I32, a, b_node));
+            case CCVM_OP_CMP_LE: return ccvm_build_op1(b, CCVM_OP_NOT, push_op2(b, CCVM_OP_CMP_LT_I32, b_node, a));
+            case CCVM_OP_CMP_NE: return ccvm_build_op1(b, CCVM_OP_NOT, push_op2(b, CCVM_OP_CMP_EQ_I32, a, b_node));
+            default: break;
+        }
+    }
+    return push_op2(b, op, a, b_node);
 }
 
 ccvm_ref_t ccvm_build_op3(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node, ccvm_ref_t c_node) {
