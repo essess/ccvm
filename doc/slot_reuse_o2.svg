@@ -9,7 +9,7 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 175)">
 <title>ccvm</title>
 <polygon fill="white" stroke="transparent" points="-4,4 -4,-175 1175,-175 1175,4 -4,4"/>
-<text text-anchor="middle" x="585.5" y="-155.8" font-family="monospace" font-size="14.00">CCVM program (format v2, 5 slot words, 0 state words, 2 in / 1 out mapped)</text>
+<text text-anchor="middle" x="585.5" y="-155.8" font-family="monospace" font-size="14.00">CCVM program (format v3, 5 slot words, 0 state words, 2 in / 1 out mapped)</text>
 <text text-anchor="middle" x="585.5" y="-140.8" font-family="monospace" font-size="14.00">estimate: 7 instrs, 6.35 units</text>
 <!-- n0 -->
 <g id="node1" class="node">

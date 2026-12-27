@@ -4,7 +4,7 @@ import std::io::file;
 import std::collections::list;
 
 const uint MAGIC = 0x4343564Du; // "CCVM"
-const uint VERSION = 2;
+const uint VERSION = 3;
 
 struct Header {
     uint magic;
@@ -248,6 +248,7 @@ fn ushort state_words_for_op(ushort op) {
         case 32: return 4; // PULSE
         case 33: return 2; // FLASH
         case 34: return 4; // CHANGED
+        case 59: return 2; // TIMER_MS
         default: return 0;
     }
 }

@@ -11,7 +11,7 @@ BLD_SRC := builder/ccvm_build.c
 BLD_OBJ := build/ccvm_build.o
 BLD_LIB := build/libccvm_build.a
 
-.PHONY: all vm builder test test-c test-c3 test-cli test-asan fuzz-build fuzz-smoke clean
+.PHONY: all vm builder test test-c test-c3 test-cli test-hooks test-threaded test-unchecked test-asan fuzz-build fuzz-smoke bench clean
 
 all: vm builder
 
@@ -66,12 +66,20 @@ test-threaded: | build
 	./build/test_vm_td
 	$(CC) $(TEST_CFLAGS) -DCCVM_THREADED_DISPATCH -Itests/unity -Ivm -Ibuilder tests/test_vm_ops.c tests/unity/unity.c builder/ccvm_build.c vm/ccvm.c -o build/test_vm_ops_td -lm
 	./build/test_vm_ops_td
+	$(CC) $(TEST_CFLAGS) -DCCVM_THREADED_DISPATCH -Itests/unity -Ivm tests/test_vm_state.c tests/unity/unity.c vm/ccvm.c -o build/test_vm_state_td -lm
+	./build/test_vm_state_td
+	$(CC) $(TEST_CFLAGS) -DCCVM_THREADED_DISPATCH -Itests/unity -Ivm -Ibuilder tests/test_builder.c tests/unity/unity.c builder/ccvm_build.c vm/ccvm.c -o build/test_builder_td -lm
+	./build/test_builder_td
 
 test-unchecked: | build
 	$(CC) $(TEST_CFLAGS) -DCCVM_UNCHECKED -Itests/unity -Ivm tests/test_vm.c tests/unity/unity.c vm/ccvm.c -o build/test_vm_uc -lm
 	./build/test_vm_uc
 	$(CC) $(TEST_CFLAGS) -DCCVM_UNCHECKED -Itests/unity -Ivm -Ibuilder tests/test_vm_ops.c tests/unity/unity.c builder/ccvm_build.c vm/ccvm.c -o build/test_vm_ops_uc -lm
 	./build/test_vm_ops_uc
+	$(CC) $(TEST_CFLAGS) -DCCVM_UNCHECKED -Itests/unity -Ivm tests/test_vm_state.c tests/unity/unity.c vm/ccvm.c -o build/test_vm_state_uc -lm
+	./build/test_vm_state_uc
+	$(CC) $(TEST_CFLAGS) -DCCVM_UNCHECKED -Itests/unity -Ivm -Ibuilder tests/test_builder.c tests/unity/unity.c builder/ccvm_build.c vm/ccvm.c -o build/test_builder_uc -lm
+	./build/test_builder_uc
 
 test: test-c test-c3 test-cli test-hooks fuzz-smoke
 

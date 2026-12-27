@@ -184,9 +184,67 @@ static void test_flash(void) {
     ccvm_value_t v; v.f=1; ccvm_set_input(&vm,0,v);
     ccvm_eval(&vm,1); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f); /* on, accum 1 */
     ccvm_eval(&vm,4); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* accum 5 -> off */
-    ccvm_eval(&vm,2); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f); /* off phase restarts immediately: on, accum 2 */
-    ccvm_eval(&vm,3); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* on accum 5 -> off */
+    ccvm_eval(&vm,2); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* off phase, accum 2 */
+    ccvm_eval(&vm,3); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f); /* off accum 5 -> on */
+    ccvm_eval(&vm,5); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* on accum 5 -> off */
     v.f=0; ccvm_set_input(&vm,0,v); ccvm_eval(&vm,1); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f);
+    /* re-enabling starts a fresh on phase, whatever phase it was disabled in */
+    v.f=1; ccvm_set_input(&vm,0,v); ccvm_eval(&vm,1); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f);
+}
+
+static void test_flash_off_time(void) {
+    /* on 3 ms, off 2 ms, 1 ms steps: the output reports the phase after each step */
+    uint8_t buf[256]; D in={1,0,CCVM_TYPE_F32}; D out={2,1,CCVM_TYPE_F32};
+    C c[2]; c[0].v=3.0f; c[1].v=2.0f;
+    I ins[2]; memset(ins,0,sizeof(ins));
+    ins[0].op=CCVM_OP_FLASH; ins[0].dst=1; ins[0].a=0; ins[0].b=0; ins[0].c=0;
+    ins[1].op=CCVM_OP_END;
+    size_t sz = build_blob(buf,sizeof(buf),ins,2,c,2,&in,1,&out,1,2,2);
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(buf,(uint32_t)sz,&prog));
+    ccvm_value_t slots[4]; uint32_t state[4]; ccvm_t vm; ccvm_init(&vm,&prog,slots,state);
+    ccvm_value_t v; v.f=1; ccvm_set_input(&vm,0,v);
+    static const float want[10] = {1,1,0,0,1,1,1,0,0,1};
+    for (int i=0;i<10;i++) {
+        ccvm_eval(&vm,1);
+        TEST_ASSERT_FLOAT_WITHIN(0.001f,want[i],ccvm_get_output(&vm,0).f);
+    }
+}
+
+static void test_timer_ms(void) {
+    /* slot0 = run, slot1 = reset, slot2 = out; state: [whole ms, fraction] */
+    uint8_t buf[256]; D in[2]={{1,0,CCVM_TYPE_F32},{2,1,CCVM_TYPE_F32}}; D out={3,2,CCVM_TYPE_F32};
+    I ins[2]; memset(ins,0,sizeof(ins));
+    ins[0].op=CCVM_OP_TIMER_MS; ins[0].dst=2; ins[0].a=0; ins[0].b=0; ins[0].c=1;
+    ins[1].op=CCVM_OP_END;
+    size_t sz = build_blob(buf,sizeof(buf),ins,2,NULL,0,in,2,&out,1,3,2);
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(buf,(uint32_t)sz,&prog));
+    ccvm_value_t slots[4]; uint32_t state[4]; ccvm_t vm; ccvm_init(&vm,&prog,slots,state);
+    ccvm_value_t one; one.f=1; ccvm_value_t zero; zero.f=0;
+    ccvm_set_input(&vm,0,one); ccvm_set_input(&vm,1,zero);
+
+    /* sub-millisecond steps add up */
+    for (int i=0;i<10000;i++) ccvm_eval(&vm,0.1f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f,1000.0f,ccvm_get_output(&vm,0).f);
+
+    /* stopped: holds */
+    ccvm_set_input(&vm,0,zero); ccvm_eval(&vm,5); ccvm_set_input(&vm,0,one);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f,1000.0f,ccvm_get_output(&vm,0).f);
+
+    /* past 2^24 ms (4.66 h) a float accumulator stops: x + 1 == x. Start there. */
+    state[0]=16777216u; state[1]=0;
+    for (int i=0;i<4;i++) ccvm_eval(&vm,1);
+    TEST_ASSERT_EQUAL_UINT32(16777220u,state[0]);
+    TEST_ASSERT_EQUAL_FLOAT(16777220.0f,ccvm_get_output(&vm,0).f);
+
+    /* saturates instead of wrapping (49.7 days) */
+    state[0]=0xFFFFFFFEu; state[1]=0;
+    ccvm_eval(&vm,5);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu,state[0]);
+
+    /* reset wins */
+    ccvm_set_input(&vm,1,one); ccvm_eval(&vm,1);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f,ccvm_get_output(&vm,0).f);
+    TEST_ASSERT_EQUAL_UINT32(0u,state[0]);
 }
 
 static void test_table1d(void) {
@@ -309,6 +367,8 @@ int main(void) {
     RUN_TEST(test_changed);
     RUN_TEST(test_pulse);
     RUN_TEST(test_flash);
+    RUN_TEST(test_flash_off_time);
+    RUN_TEST(test_timer_ms);
     RUN_TEST(test_table1d);
     RUN_TEST(test_table2d);
     RUN_TEST(test_hysteresis_cooling_polarity);

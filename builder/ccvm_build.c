@@ -135,13 +135,14 @@ ccvm_ref_t ccvm_build_const_i32(ccvm_builder_t *b, int32_t value) {
 }
 
 ccvm_ref_t ccvm_build_op1(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a) {
+    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
     Node n; memset(&n, 0, sizeof(n));
     n.op = op; n.a_node = a; n.a_out = 0; n.has_a = 1;
     n.out_type = infer_out_type(b, op, a, UINT32_MAX);
     return make_ref(push_node(b, n));
 }
 
-ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node) {
+static ccvm_ref_t push_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node) {
     Node n; memset(&n, 0, sizeof(n));
     n.op = op; n.a_node = a; n.a_out = 0; n.has_a = 1;
     n.b_node = b_node; n.b_out = 0; n.has_b = 1;
@@ -149,7 +150,30 @@ ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref
     return make_ref(push_node(b, n));
 }
 
+static int both_i32(const ccvm_builder_t *b, ccvm_ref_t a, ccvm_ref_t b_node) {
+    return a < b->node_count && b_node < b->node_count &&
+           b->nodes[a].out_type == CCVM_TYPE_I32 && b->nodes[b_node].out_type == CCVM_TYPE_I32;
+}
+
+ccvm_ref_t ccvm_build_op2(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node) {
+    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
+    /* Only < and == have i32 opcodes (emit lowers CMP_LT/CMP_EQ to them). The float
+     * compares would read i32 bits as floats, where -1 is a NaN, so build the other
+     * four from those two. */
+    if (both_i32(b, a, b_node)) {
+        switch (op) {
+            case CCVM_OP_CMP_GT: return push_op2(b, CCVM_OP_CMP_LT_I32, b_node, a);
+            case CCVM_OP_CMP_GE: return ccvm_build_op1(b, CCVM_OP_NOT, push_op2(b, CCVM_OP_CMP_LT_I32, a, b_node));
+            case CCVM_OP_CMP_LE: return ccvm_build_op1(b, CCVM_OP_NOT, push_op2(b, CCVM_OP_CMP_LT_I32, b_node, a));
+            case CCVM_OP_CMP_NE: return ccvm_build_op1(b, CCVM_OP_NOT, push_op2(b, CCVM_OP_CMP_EQ_I32, a, b_node));
+            default: break;
+        }
+    }
+    return push_op2(b, op, a, b_node);
+}
+
 ccvm_ref_t ccvm_build_op3(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref_t b_node, ccvm_ref_t c_node) {
+    if (op == CCVM_OP_SCALE) set_err(b, "SCALE takes constants: use ccvm_build_scale");
     Node n; memset(&n, 0, sizeof(n));
     n.op = op;
     n.a_node = a; n.a_out = 0; n.has_a = 1;
@@ -157,6 +181,14 @@ ccvm_ref_t ccvm_build_op3(ccvm_builder_t *b, uint16_t op, ccvm_ref_t a, ccvm_ref
     n.c_node = c_node; n.c_out = 0; n.has_c = 1;
     n.out_type = infer_out_type(b, op, b_node, c_node);
     return make_ref(push_node(b, n));
+}
+
+ccvm_ref_t ccvm_build_scale(ccvm_builder_t *b, ccvm_ref_t in, float factor, float offset) {
+    Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_SCALE; n.a_node=in; n.has_a=1;
+    /* factor in const_value, offset bits in const_i32 (same convention as HYST/SLEW) */
+    n.const_value=factor; n.has_const=1; memcpy(&n.const_i32,&offset,4);
+    n.out_type=CCVM_TYPE_F32;
+    return make_ref(push_node(b,n));
 }
 
 ccvm_ref_t ccvm_build_edge_rise(ccvm_builder_t *b, ccvm_ref_t in) {
@@ -239,7 +271,7 @@ ccvm_ref_t ccvm_build_slew(ccvm_builder_t *b, ccvm_ref_t in, float rate_up_per_m
 ccvm_ref_t ccvm_build_min_hold(ccvm_builder_t *b, ccvm_ref_t in, ccvm_ref_t reset) { Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_MIN_HOLD; n.extra_state_words=1; n.a_node=in; n.has_a=1; n.b_node=reset; n.has_b=1; n.out_type=CCVM_TYPE_F32; return make_ref(push_node(b,n)); }
 ccvm_ref_t ccvm_build_max_hold(ccvm_builder_t *b, ccvm_ref_t in, ccvm_ref_t reset) { Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_MAX_HOLD; n.extra_state_words=1; n.a_node=in; n.has_a=1; n.b_node=reset; n.has_b=1; n.out_type=CCVM_TYPE_F32; return make_ref(push_node(b,n)); }
 ccvm_ref_t ccvm_build_counter(ccvm_builder_t *b, ccvm_ref_t inc, ccvm_ref_t dec, ccvm_ref_t reset) { Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_COUNTER; n.extra_state_words=1; n.a_node=inc; n.has_a=1; n.b_node=dec; n.has_b=1; n.c_node=reset; n.has_c=1; n.out_type=CCVM_TYPE_I32; return make_ref(push_node(b,n)); }
-ccvm_ref_t ccvm_build_timer_ms(ccvm_builder_t *b, ccvm_ref_t run, ccvm_ref_t reset) { Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_TIMER_MS; n.extra_state_words=1; n.a_node=run; n.has_a=1; n.b_node=reset; n.has_b=1; n.out_type=CCVM_TYPE_F32; return make_ref(push_node(b,n)); }
+ccvm_ref_t ccvm_build_timer_ms(ccvm_builder_t *b, ccvm_ref_t run, ccvm_ref_t reset) { Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_TIMER_MS; n.extra_state_words=2; n.a_node=run; n.has_a=1; n.b_node=reset; n.has_b=1; n.out_type=CCVM_TYPE_F32; return make_ref(push_node(b,n)); }
 ccvm_ref_t ccvm_build_lpf_1p(ccvm_builder_t *b, ccvm_ref_t in, float alpha) { Node n; memset(&n,0,sizeof(n)); n.op=CCVM_OP_LPF_1P; n.extra_state_words=1; n.a_node=in; n.has_a=1; n.const_value=alpha; n.has_const=1; n.out_type=CCVM_TYPE_F32; return make_ref(push_node(b,n)); }
 ccvm_ref_t ccvm_build_div_i32(ccvm_builder_t *b, ccvm_ref_t a, ccvm_ref_t b_) { return ccvm_build_op2(b, CCVM_OP_DIV_I32, a, b_); }
 ccvm_ref_t ccvm_build_mod_i32(ccvm_builder_t *b, ccvm_ref_t a, ccvm_ref_t b_) { return ccvm_build_op2(b, CCVM_OP_MOD_I32, a, b_); }
@@ -311,6 +343,34 @@ static int node_is_const_i32(const Node *n, int32_t *out) {
     return 0;
 }
 
+/* Bit pattern a CONST node puts in its slot. */
+static uint32_t node_const_bits(const Node *n) {
+    uint32_t bits = 0;
+    if (n->const_is_i32) memcpy(&bits, &n->const_i32, 4);
+    else memcpy(&bits, &n->const_value, 4);
+    return bits;
+}
+
+/* True when the node's value is always exactly 0.0f or 1.0f. out_type is not enough:
+ * it is inherited from the first operand, so NEG(bool) is also "bool". */
+static int node_is_canonical_bool(const Node *n) {
+    if (n->is_input) return 0;
+    switch (n->op) {
+        case CCVM_OP_CMP_EQ: case CCVM_OP_CMP_NE: case CCVM_OP_CMP_LT: case CCVM_OP_CMP_LE:
+        case CCVM_OP_CMP_GT: case CCVM_OP_CMP_GE:
+        case CCVM_OP_AND: case CCVM_OP_OR: case CCVM_OP_XOR: case CCVM_OP_NOT:
+        case CCVM_OP_CMP_LT_I32: case CCVM_OP_CMP_EQ_I32: case CCVM_OP_IN_RANGE:
+        case CCVM_OP_HYST: case CCVM_OP_EDGE_RISE: case CCVM_OP_EDGE_FALL:
+        case CCVM_OP_DELAY_ON: case CCVM_OP_DELAY_OFF: case CCVM_OP_SR_LATCH:
+        case CCVM_OP_TOGGLE: case CCVM_OP_PULSE: case CCVM_OP_FLASH: case CCVM_OP_CHANGED:
+            return 1;
+        case CCVM_OP_CONST:
+            return n->has_const && !n->const_is_i32 &&
+                   (node_const_bits(n) == 0u || node_const_bits(n) == 0x3F800000u);
+        default: return 0;
+    }
+}
+
 static uint32_t remap_ref(uint32_t *remap, uint32_t nidx) { return remap ? remap[nidx] : nidx; }
 
 static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level) {
@@ -356,59 +416,51 @@ static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level
     if (n->op == CCVM_OP_SUB) {
         if (bconst && bv == 0.0f) { n->op = 0xFFFF; n->has_b=0; return; }
     }
+    /* Not folded, because the VM result is not a constant when x is NaN or infinite:
+     * x*0, 0/x, x-x and the float self-compares (NaN*0 is NaN, inf-inf is NaN, NaN==NaN is 0). */
     if (n->op == CCVM_OP_MUL) {
-        if ((aconst && av == 0.0f) || (bconst && bv == 0.0f)) {
-            n->op = CCVM_OP_CONST; n->has_const = 1; n->const_value = 0.0f; n->has_a=0; n->has_b=0; return;
-        }
         if (aconst && av == 1.0f) { n->op = 0xFFFF; n->a_node = n->b_node; n->has_b=0; return; }
         if (bconst && bv == 1.0f) { n->op = 0xFFFF; n->has_b=0; return; }
     }
     if (n->op == CCVM_OP_DIV) {
-        if (aconst && av == 0.0f) { n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return; }
         if (bconst && bv == 1.0f) { n->op = 0xFFFF; n->has_b=0; return; }
     }
-    /* double neg / not */
+    /* double neg / not. NOT(NOT(x)) is x only when x is already 0 or 1: for any other
+     * value it is the way to turn "non-zero" into 1. */
     if ((n->op == CCVM_OP_NEG || n->op == CCVM_OP_NOT) && n->has_a && n->a_node < b->node_count) {
         Node *src = &b->nodes[n->a_node];
-        if (src->op == n->op && src->has_a) { n->op = 0xFFFF; n->a_node = src->a_node; return; }
-    }
-    /* cast round-trip elimination */
-    if ((n->op == CCVM_OP_F32_TO_I32 || n->op == CCVM_OP_I32_TO_F32) && n->has_a && n->a_node < b->node_count) {
-        Node *src = &b->nodes[n->a_node];
-        if ((n->op == CCVM_OP_F32_TO_I32 && src->op == CCVM_OP_I32_TO_F32 && src->has_a) ||
-            (n->op == CCVM_OP_I32_TO_F32 && src->op == CCVM_OP_F32_TO_I32 && src->has_a)) {
-            n->op = 0xFFFF; n->a_node = src->a_node; n->out_type = b->nodes[src->a_node].out_type; return;
+        if (src->op == n->op && src->has_a && src->a_node < b->node_count &&
+            (n->op == CCVM_OP_NEG || node_is_canonical_bool(&b->nodes[src->a_node]))) {
+            n->op = 0xFFFF; n->a_node = src->a_node; return;
         }
     }
-    /* x - x => 0, x xor x => 0 */
-    if ((n->op == CCVM_OP_SUB || n->op == CCVM_OP_XOR) && n->has_a && n->has_b && n->a_node == n->b_node) {
-        n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return;
-    }
-    /* self-compare */
-    if ((n->op == CCVM_OP_CMP_EQ || n->op == CCVM_OP_CMP_LE || n->op == CCVM_OP_CMP_GE) && n->has_a && n->has_b && n->a_node == n->b_node) {
-        n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=1.0f; n->has_a=0; n->has_b=0; return;
-    }
-    if ((n->op == CCVM_OP_CMP_NE || n->op == CCVM_OP_CMP_LT || n->op == CCVM_OP_CMP_GT) && n->has_a && n->has_b && n->a_node == n->b_node) {
+    /* No cast round-trip elimination: f32 -> i32 -> f32 truncates, and i32 -> f32 -> i32
+     * rounds above 2^24, so neither pair is the identity. */
+    /* x xor x => 0 (logical xor: both sides are "non-zero" or both are not, NaN included) */
+    if (n->op == CCVM_OP_XOR && n->has_a && n->has_b && n->a_node == n->b_node) {
         n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return;
     }
 
     if (level < CCVM_OPT_O2) return;
-    if (!is_pure_op(n->op)) return;
 
-    /* constant folding */
-    if (n->op == CCVM_OP_CONST) return;
-    if (n->has_a && !aconst && n->op != CCVM_OP_CONST) {
-        /* may still fold unary/binary if consts */
-    }
-    /* i32 folding */
+    /* i32 folding. These opcodes are not in is_pure_op, so this has to come before that
+     * gate. Arithmetic wraps and the float cast saturates, as the VM does. */
     {
         int32_t ai=0, bi=0;
         int ai_c = (n->has_a && n->a_node < b->node_count) ? node_is_const_i32(&b->nodes[n->a_node], &ai) : 0;
         int bi_c = (n->has_b && n->b_node < b->node_count) ? node_is_const_i32(&b->nodes[n->b_node], &bi) : 0;
+        uint32_t au=(uint32_t)ai, bu=(uint32_t)bi;
         int32_t ri=0; int foldi=0;
-        if (n->op == CCVM_OP_ADD_I32 && ai_c && bi_c) { ri = ai+bi; foldi=1; }
-        else if (n->op == CCVM_OP_SUB_I32 && ai_c && bi_c) { ri = ai-bi; foldi=1; }
-        else if (n->op == CCVM_OP_MUL_I32 && ai_c && bi_c) { ri = ai*bi; foldi=1; }
+        if (n->op == CCVM_OP_ADD_I32 && ai_c && bi_c) { ri = (int32_t)(au+bu); foldi=1; }
+        else if (n->op == CCVM_OP_SUB_I32 && ai_c && bi_c) { ri = (int32_t)(au-bu); foldi=1; }
+        else if (n->op == CCVM_OP_MUL_I32 && ai_c && bi_c) { ri = (int32_t)(au*bu); foldi=1; }
+        else if (n->op == CCVM_OP_F32_TO_I32 && aconst) {
+            if (av != av) ri = 0;
+            else if (av >= 2147483648.0f) ri = INT32_MAX;
+            else if (av <= -2147483648.0f) ri = INT32_MIN;
+            else ri = (int32_t)av;
+            foldi=1;
+        }
         if (foldi) { n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=1; n->const_i32=ri; n->const_value=0; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_I32; return; }
         if ((n->op==CCVM_OP_CMP_LT_I32 || n->op==CCVM_OP_CMP_EQ_I32) && ai_c && bi_c) {
             float rf = 0.0f;
@@ -417,8 +469,12 @@ static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level
             n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=0; n->const_value=rf; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_BOOL; return;
         }
         if (n->op == CCVM_OP_I32_TO_F32 && ai_c) { n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=0; n->const_value=(float)ai; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_F32; return; }
-        if (n->op == CCVM_OP_F32_TO_I32 && aconst) { n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=1; n->const_i32=(int32_t)av; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_I32; return; }
     }
+
+    if (!is_pure_op(n->op)) return;
+
+    /* constant folding */
+    if (n->op == CCVM_OP_CONST) return;
     float r = 0.0f; int fold = 0;
     if (n->op == CCVM_OP_MUX && aconst) {
         /* cond const: select b or c */
@@ -466,6 +522,23 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
     *out_blob = NULL; *out_size = 0;
     if (b->err[0]) return false;
 
+    /* Every operand must name an earlier node and every output an existing one. The
+     * passes below index arrays with these, and a caller can hand in CCVM_REF_NONE
+     * (the typed layer returns it on a type error) or a misspelled name's lookup. */
+    for (size_t i=0;i<b->node_count;i++) {
+        const Node *n = &b->nodes[i];
+        if ((n->has_a && n->a_node >= i) || (n->has_b && n->b_node >= i) || (n->has_c && n->c_node >= i)) {
+            snprintf(b->err, sizeof(b->err), "node %u has an operand that is not an earlier node", (unsigned)i);
+            return false;
+        }
+    }
+    for (size_t i=0;i<b->out_count;i++) {
+        if (b->outs[i].src_node >= b->node_count) {
+            snprintf(b->err, sizeof(b->err), "output id %u has no source node", (unsigned)b->outs[i].id);
+            return false;
+        }
+    }
+
     int opt = b->opt_level;
     uint32_t *remap = (uint32_t*)malloc(b->node_count * sizeof(uint32_t));
     uint8_t *alive = (uint8_t*)calloc(b->node_count, 1);
@@ -487,11 +560,16 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
                 if (remap[j] != (uint32_t)j) continue; /* only canonical */
                 if (m->op != n->op) continue;
                 if (m->op == CCVM_OP_CONST) {
-                    if (m->has_const && n->has_const && m->const_value == n->const_value) { found = (int)j; break; }
+                    /* same kind and same bits: an i32 const keeps const_value at 0, and +0.0 is not -0.0 */
+                    if (m->has_const && n->has_const && !m->const_is_i32 == !n->const_is_i32 &&
+                        node_const_bits(m) == node_const_bits(n)) { found = (int)j; break; }
                     continue;
                 }
                 if (m->has_a==n->has_a && m->has_b==n->has_b && m->has_c==n->has_c &&
-                    m->a_node==n->a_node && m->b_node==n->b_node && m->c_node==n->c_node && m->flags==n->flags) { found=(int)j; break; }
+                    m->a_node==n->a_node && m->b_node==n->b_node && m->c_node==n->c_node && m->flags==n->flags &&
+                    /* constants a node carries itself (SCALE factor/offset) */
+                    m->has_const==n->has_const && m->imm==n->imm && m->const_i32==n->const_i32 &&
+                    memcmp(&m->const_value,&n->const_value,sizeof(float))==0) { found=(int)j; break; }
             }
             if (found >= 0) { remap[i] = (uint32_t)found; continue; }
         }
@@ -636,11 +714,15 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
         ins.dst = n->slot;
         if (n->op == CCVM_OP_CONST) {
             uint16_t ci=0;
-            uint32_t bits = 0;
-            if (n->const_is_i32) { memcpy(&bits, &n->const_i32, 4); }
-            else { memcpy(&bits, &n->const_value, 4); }
+            uint32_t bits = node_const_bits(n);
             if (!find_or_add_const(consts,&const_count,1024,bits,&ci)) { free(instrs); free(emit_index); free(last_use); free(pinned); free(remap); free(alive); set_err(b,"too many consts"); return false; }
             ins.a = ci;
+        } else if (n->op == CCVM_OP_SCALE) {
+            uint16_t cf=0, co=0; uint32_t fb=0, ob=0; memcpy(&fb,&n->const_value,4); memcpy(&ob,&n->const_i32,4);
+            if (!find_or_add_const(consts,&const_count,1024,fb,&cf)) { free(instrs); free(emit_index); free(last_use); free(pinned); free(remap); free(alive); set_err(b,"too many consts"); return false; }
+            if (!find_or_add_const(consts,&const_count,1024,ob,&co)) { free(instrs); free(emit_index); free(last_use); free(pinned); free(remap); free(alive); set_err(b,"too many consts"); return false; }
+            if (n->has_a) { uint32_t rn = remap_ref(remap, n->a_node); if (rn < b->node_count) ins.a = b->nodes[rn].slot; }
+            ins.b=cf; ins.c=co;
         } else if (n->op == CCVM_OP_EDGE_RISE || n->op == CCVM_OP_EDGE_FALL) {
             ins.a = n->state_base;
             if (n->has_a) { uint32_t rn = remap_ref(remap, n->a_node); if (rn < b->node_count) ins.b = b->nodes[rn].slot; }

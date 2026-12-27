@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 #include "unity.h"
 #include "ccvm.h"
 #include "ccvm_build.h"
@@ -8,6 +9,25 @@
 
 void setUp(void) {}
 void tearDown(void) {}
+
+/* Build a graph at one opt level, set input 0, eval once and return one output. */
+typedef void (*graph_fn)(ccvm_builder_t *b);
+static ccvm_value_t build_eval(graph_fn mk, int opt, ccvm_value_t in, uint32_t out_index) {
+    ccvm_value_t r; r.u = 0xDEADBEEFu;
+    ccvm_builder_t *b = ccvm_build_new();
+    ccvm_build_set_opt(b, opt);
+    mk(b);
+    uint8_t *blob=NULL; size_t sz=0;
+    TEST_ASSERT_TRUE_MESSAGE(ccvm_build_emit(b,&blob,&sz), ccvm_build_error(b));
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(blob,(uint32_t)sz,&prog));
+    ccvm_value_t slots[64]; uint32_t state[16]; ccvm_t vm; ccvm_init(&vm,&prog,slots,state);
+    ccvm_set_input(&vm,0,in);
+    ccvm_eval(&vm,1.0f);
+    r = ccvm_get_output(&vm,out_index);
+    free(blob); ccvm_build_free(b);
+    return r;
+}
+static ccvm_value_t val_f(float f) { ccvm_value_t v; v.f = f; return v; }
 
 static void test_build_add_and_eval(void) {
     ccvm_builder_t *b = ccvm_build_new();
@@ -212,6 +232,227 @@ static void test_cse_reuses_node(void) {
     ccvm_eval(&vm,0);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 25.0f, ccvm_get_output(&vm,0).f);
     free(blob); ccvm_build_free(b);
+}
+
+static void graph_distinct_consts(ccvm_builder_t *b) {
+    ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t f0 = ccvm_build_const_f32(b, 0.0f);
+    ccvm_ref_t c5 = ccvm_build_const_i32(b, 5);
+    ccvm_ref_t c7 = ccvm_build_const_i32(b, 7);
+    ccvm_build_output(b, 10, CCVM_TYPE_I32, c5);
+    ccvm_build_output(b, 11, CCVM_TYPE_I32, c7);
+    ccvm_build_output(b, 12, CCVM_TYPE_I32, ccvm_build_op2(b, CCVM_OP_ADD, c5, c7));
+    ccvm_build_output(b, 13, CCVM_TYPE_F32, f0);
+}
+static void test_cse_keeps_distinct_i32_consts(void) {
+    /* i32 consts leave const_value at 0, so comparing that field merged them all */
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_INT32(5,  build_eval(graph_distinct_consts, opt, val_f(0), 0).i);
+        TEST_ASSERT_EQUAL_INT32(7,  build_eval(graph_distinct_consts, opt, val_f(0), 1).i);
+        TEST_ASSERT_EQUAL_INT32(12, build_eval(graph_distinct_consts, opt, val_f(0), 2).i);
+        TEST_ASSERT_EQUAL_HEX32(0,  build_eval(graph_distinct_consts, opt, val_f(0), 3).u);
+    }
+}
+
+static void graph_trunc(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t i = ccvm_build_op1(b, CCVM_OP_F32_TO_I32, x);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_I32_TO_F32, i));
+}
+static void graph_int_via_float(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_I32);
+    ccvm_ref_t f = ccvm_build_op1(b, CCVM_OP_I32_TO_F32, x);
+    ccvm_build_output(b, 10, CCVM_TYPE_I32, ccvm_build_op1(b, CCVM_OP_F32_TO_I32, f));
+}
+static void test_cast_round_trip_is_kept(void) {
+    ccvm_value_t big; big.i = 16777217; /* 2^24 + 1 has no float */
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_FLOAT(3.0f,  build_eval(graph_trunc, opt, val_f(3.7f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(-3.0f, build_eval(graph_trunc, opt, val_f(-3.7f), 0).f);
+        TEST_ASSERT_EQUAL_INT32(16777216, build_eval(graph_int_via_float, opt, big, 0).i);
+    }
+}
+
+static void graph_not_not_value(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_NOT, ccvm_build_op1(b, CCVM_OP_NOT, x)));
+    /* NEG(bool) inherits the bool type but is -1 or -0 */
+    ccvm_ref_t neg = ccvm_build_op1(b, CCVM_OP_NEG, ccvm_build_op2(b, CCVM_OP_CMP_GT, x, ccvm_build_const_f32(b, 1.0f)));
+    ccvm_build_output(b, 11, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_NOT, ccvm_build_op1(b, CCVM_OP_NOT, neg)));
+}
+static void graph_not_not_bool(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t gt = ccvm_build_op2(b, CCVM_OP_CMP_GT, x, ccvm_build_const_f32(b, 1.0f));
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_NOT, ccvm_build_op1(b, CCVM_OP_NOT, gt)));
+}
+static void test_double_not_only_folds_for_bools(void) {
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_FLOAT(1.0f, build_eval(graph_not_not_value, opt, val_f(5.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, build_eval(graph_not_not_value, opt, val_f(0.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(1.0f, build_eval(graph_not_not_value, opt, val_f(5.0f), 1).f);
+        TEST_ASSERT_EQUAL_FLOAT(1.0f, build_eval(graph_not_not_bool, opt, val_f(5.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, build_eval(graph_not_not_bool, opt, val_f(0.5f), 0).f);
+    }
+    /* the fold still happens where it is exact: CONST, CMP_GT, END */
+    ccvm_builder_t *b = ccvm_build_new(); ccvm_build_set_opt(b, CCVM_OPT_O1); graph_not_not_bool(b);
+    uint8_t *blob=NULL; size_t sz=0; TEST_ASSERT_TRUE(ccvm_build_emit(b,&blob,&sz));
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(blob,(uint32_t)sz,&prog));
+    TEST_ASSERT_EQUAL_UINT16(3, prog.header->instr_count);
+    free(blob); ccvm_build_free(b);
+}
+
+static void graph_nonfinite(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t c0 = ccvm_build_const_f32(b, 0.0f);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_MUL, x, c0));
+    ccvm_build_output(b, 11, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_DIV, c0, x));
+    ccvm_build_output(b, 12, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_SUB, x, x));
+    ccvm_build_output(b, 13, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_EQ, x, x));
+    ccvm_build_output(b, 14, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_NE, x, x));
+    ccvm_build_output(b, 15, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_LE, x, x));
+    ccvm_build_output(b, 16, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_GE, x, x));
+    ccvm_build_output(b, 17, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_LT, x, x));
+    ccvm_build_output(b, 18, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_CMP_GT, x, x));
+    ccvm_build_output(b, 19, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_XOR, x, x));
+}
+static void test_identities_match_o0_for_nan_and_inf(void) {
+    const float in[] = { NAN, INFINITY, -INFINITY, 2.5f, 0.0f };
+    for (size_t k = 0; k < sizeof(in)/sizeof(in[0]); k++) {
+        for (uint32_t out = 0; out < 10; out++) {
+            float want = build_eval(graph_nonfinite, CCVM_OPT_O0, val_f(in[k]), out).f;
+            for (int opt = CCVM_OPT_O1; opt <= CCVM_OPT_O2; opt++) {
+                float got = build_eval(graph_nonfinite, opt, val_f(in[k]), out).f;
+                if (isnan(want)) TEST_ASSERT_TRUE(isnan(got));
+                else TEST_ASSERT_EQUAL_FLOAT(want, got);
+            }
+        }
+    }
+}
+
+static void graph_scale(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    /* consts and a spare node first, so slot numbers and const indices differ */
+    ccvm_ref_t pad = ccvm_build_op2(b, CCVM_OP_ADD, x, ccvm_build_const_f32(b, 100.0f));
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_scale(b, x, 2.0f, 10.0f));
+    ccvm_build_output(b, 11, CCVM_TYPE_F32, ccvm_build_scale(b, x, 3.0f, 10.0f)); /* must not CSE with the first */
+    ccvm_build_output(b, 12, CCVM_TYPE_F32, ccvm_build_scale(b, x, 2.0f, -1.0f));
+    ccvm_build_output(b, 13, CCVM_TYPE_F32, pad);
+}
+static void test_builder_scale(void) {
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_FLOAT(18.0f,  build_eval(graph_scale, opt, val_f(4.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(22.0f,  build_eval(graph_scale, opt, val_f(4.0f), 1).f);
+        TEST_ASSERT_EQUAL_FLOAT(7.0f,   build_eval(graph_scale, opt, val_f(4.0f), 2).f);
+        TEST_ASSERT_EQUAL_FLOAT(104.0f, build_eval(graph_scale, opt, val_f(4.0f), 3).f);
+    }
+    /* the generic constructors pass node refs where SCALE reads constant indices */
+    ccvm_builder_t *b = ccvm_build_new();
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t r = ccvm_build_op3(b, CCVM_OP_SCALE, x, ccvm_build_const_f32(b, 2.0f), ccvm_build_const_f32(b, 10.0f));
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, r);
+    uint8_t *blob=NULL; size_t sz=0;
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    TEST_ASSERT_NOT_NULL(strstr(ccvm_build_error(b), "ccvm_build_scale"));
+    ccvm_build_free(b);
+}
+
+static void graph_i32_compares(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_I32);
+    ccvm_ref_t m1 = ccvm_build_const_i32(b, -1);
+    static const uint16_t ops[6] = { CCVM_OP_CMP_GT, CCVM_OP_CMP_GE, CCVM_OP_CMP_LT, CCVM_OP_CMP_LE, CCVM_OP_CMP_EQ, CCVM_OP_CMP_NE };
+    for (uint32_t i = 0; i < 6; i++) ccvm_build_output(b, 10 + i, CCVM_TYPE_BOOL, ccvm_build_op2(b, ops[i], x, m1));
+    /* the typed layer goes through the same constructor */
+    ccvm_typed_ref_t tx = ccvm_typed(x, CCVM_TY_I32), tm1 = ccvm_typed(m1, CCVM_TY_I32);
+    ccvm_typed_output(b, 20, ccvm_typed_gt(b, tx, tm1));
+}
+static void test_i32_compares(void) {
+    /* against -1: as float bits -1 is a NaN and every float compare with it is false */
+    static const int32_t xs[4] = { 3, -1, -7, 0 };
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        for (int k = 0; k < 4; k++) {
+            ccvm_value_t in; in.i = xs[k];
+            int32_t x = xs[k];
+            float want[7] = { x > -1, x >= -1, x < -1, x <= -1, x == -1, x != -1, x > -1 };
+            for (uint32_t out = 0; out < 7; out++)
+                TEST_ASSERT_EQUAL_FLOAT(want[out], build_eval(graph_i32_compares, opt, in, out).f);
+        }
+    }
+}
+
+static void test_bad_refs_are_an_error(void) {
+    uint8_t *blob=NULL; size_t sz=0;
+    /* operand that does not exist */
+    ccvm_builder_t *b = ccvm_build_new();
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_ADD, x, CCVM_REF_NONE));
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    TEST_ASSERT_NULL(blob);
+    TEST_ASSERT_NOT_NULL(strstr(ccvm_build_error(b), "operand"));
+    ccvm_build_free(b);
+    /* output with no source */
+    b = ccvm_build_new();
+    ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, CCVM_REF_NONE);
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    TEST_ASSERT_NOT_NULL(strstr(ccvm_build_error(b), "output id 10"));
+    ccvm_build_free(b);
+    /* a type error in the typed layer surfaces the same way */
+    b = ccvm_build_new();
+    ccvm_typed_ref_t f = ccvm_typed_input(b, 1, CCVM_TY_F32);
+    ccvm_typed_ref_t i = ccvm_typed_input(b, 2, CCVM_TY_I32);
+    ccvm_typed_output(b, 10, ccvm_typed_sub(b, f, i));
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    ccvm_build_free(b);
+}
+
+static void graph_i32_fold(ccvm_builder_t *b) {
+    /* same shape as doc/src/typed_lowering.c: (x + y) * (2 + 3), through float and back */
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_I32);
+    ccvm_ref_t y = ccvm_build_input(b, 2, CCVM_TYPE_I32);
+    ccvm_ref_t sumc = ccvm_build_op2(b, CCVM_OP_ADD, ccvm_build_const_i32(b, 2), ccvm_build_const_i32(b, 3));
+    ccvm_ref_t prod = ccvm_build_op2(b, CCVM_OP_MUL, ccvm_build_op2(b, CCVM_OP_ADD, x, y), sumc);
+    ccvm_ref_t back = ccvm_build_op1(b, CCVM_OP_F32_TO_I32, ccvm_build_op1(b, CCVM_OP_I32_TO_F32, prod));
+    ccvm_build_output(b, 10, CCVM_TYPE_I32, back);
+    /* folds have to wrap and saturate the way the VM does */
+    ccvm_ref_t max = ccvm_build_const_i32(b, INT32_MAX);
+    ccvm_build_output(b, 11, CCVM_TYPE_I32, ccvm_build_op2(b, CCVM_OP_ADD, max, ccvm_build_const_i32(b, 1)));
+    ccvm_build_output(b, 12, CCVM_TYPE_I32, ccvm_build_op2(b, CCVM_OP_MUL, max, ccvm_build_const_i32(b, 4)));
+    ccvm_build_output(b, 13, CCVM_TYPE_I32, ccvm_build_op1(b, CCVM_OP_F32_TO_I32, ccvm_build_const_f32(b, 3e9f)));
+    ccvm_build_output(b, 14, CCVM_TYPE_I32, ccvm_build_op1(b, CCVM_OP_F32_TO_I32, ccvm_build_const_f32(b, -3e9f)));
+    ccvm_build_output(b, 15, CCVM_TYPE_I32, ccvm_build_op1(b, CCVM_OP_F32_TO_I32, ccvm_build_const_f32(b, NAN)));
+    ccvm_build_output(b, 16, CCVM_TYPE_I32, ccvm_build_op1(b, CCVM_OP_F32_TO_I32, ccvm_build_const_f32(b, -2.9f)));
+    ccvm_build_output(b, 17, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_I32_TO_F32, ccvm_build_const_i32(b, -6)));
+    ccvm_build_output(b, 18, CCVM_TYPE_BOOL, ccvm_build_op2(b, CCVM_OP_CMP_LT, ccvm_build_const_i32(b, -6), ccvm_build_const_i32(b, 2)));
+}
+static void test_i32_const_fold(void) {
+    ccvm_value_t in; in.i = 4;
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_INT32(20, build_eval(graph_i32_fold, opt, in, 0).i);
+        TEST_ASSERT_EQUAL_INT32(INT32_MIN, build_eval(graph_i32_fold, opt, in, 1).i);
+        TEST_ASSERT_EQUAL_INT32(-4, build_eval(graph_i32_fold, opt, in, 2).i);
+        TEST_ASSERT_EQUAL_INT32(INT32_MAX, build_eval(graph_i32_fold, opt, in, 3).i);
+        TEST_ASSERT_EQUAL_INT32(INT32_MIN, build_eval(graph_i32_fold, opt, in, 4).i);
+        TEST_ASSERT_EQUAL_INT32(0, build_eval(graph_i32_fold, opt, in, 5).i);
+        TEST_ASSERT_EQUAL_INT32(-2, build_eval(graph_i32_fold, opt, in, 6).i);
+        TEST_ASSERT_EQUAL_FLOAT(-6.0f, build_eval(graph_i32_fold, opt, in, 7).f);
+        TEST_ASSERT_EQUAL_FLOAT(1.0f, build_eval(graph_i32_fold, opt, in, 8).f);
+    }
+    /* at O2 only the input-dependent chain is left besides the folded constants */
+    int counts[3];
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        ccvm_builder_t *b = ccvm_build_new(); ccvm_build_set_opt(b, opt); graph_i32_fold(b);
+        uint8_t *blob=NULL; size_t sz=0; TEST_ASSERT_TRUE(ccvm_build_emit(b,&blob,&sz));
+        ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(blob,(uint32_t)sz,&prog));
+        counts[opt] = prog.header->instr_count;
+        int arith = 0;
+        for (uint16_t i = 0; i < prog.header->instr_count; i++) {
+            uint16_t op = prog.instrs[i].op;
+            if (op != CCVM_OP_CONST && op != CCVM_OP_END) arith++;
+        }
+        if (opt == CCVM_OPT_O2) TEST_ASSERT_EQUAL_INT(4, arith); /* ADD_I32, MUL_I32, I32_TO_F32, F32_TO_I32 */
+        free(blob); ccvm_build_free(b);
+    }
+    TEST_ASSERT_TRUE(counts[2] < counts[0]);
 }
 
 static void test_o0_keeps_dead_code(void) {
@@ -479,8 +720,13 @@ int main(void) {
     RUN_TEST(test_determinism_same_bytes);
     RUN_TEST(test_o0_o2_equivalence);
     RUN_TEST(test_malformed_blob_rejected);
+    RUN_TEST(test_bad_refs_are_an_error);
     RUN_TEST(test_algebraic_identities);
     RUN_TEST(test_cse_reuses_node);
+    RUN_TEST(test_cse_keeps_distinct_i32_consts);
+    RUN_TEST(test_cast_round_trip_is_kept);
+    RUN_TEST(test_double_not_only_folds_for_bools);
+    RUN_TEST(test_identities_match_o0_for_nan_and_inf);
     RUN_TEST(test_o0_keeps_dead_code);
     RUN_TEST(test_const_fold_unary_binary);
     RUN_TEST(test_golden_blob_size_stable);
@@ -488,9 +734,12 @@ int main(void) {
     RUN_TEST(test_mux_const_fold);
     RUN_TEST(test_typed_i32_ops);
     RUN_TEST(test_typed_i32_const);
+    RUN_TEST(test_i32_compares);
+    RUN_TEST(test_i32_const_fold);
     RUN_TEST(test_typed_auto_cast);
     RUN_TEST(test_typed_builder);
     RUN_TEST(test_builder_table1d);
+    RUN_TEST(test_builder_scale);
     RUN_TEST(test_builder_timer_and_counter);
     RUN_TEST(test_builder_stateful);
     RUN_TEST(test_random_differential_o0_o2);

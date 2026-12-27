@@ -68,8 +68,9 @@ Each case has an O0 and O2 render from the same source.
 
 ### Typed lowering (`typed_lowering`)
 - Source: [`doc/src/typed_lowering.c`](src/typed_lowering.c)
-- Shows: generic ops on i32 inputs lowered to i32 opcodes, i32 const folding, and cast round-trip elimination.
-- O0: 8 instrs. O2: 5 instrs.
+- Shows: generic ops on i32 inputs lowered to i32 opcodes, and i32 const folding (`2+3` becomes one const).
+  The `i32 -> f32 -> i32` pair at the end is kept: it rounds values above 2^24, so it is not the identity.
+- O0: 8 instrs. O2: 6 instrs.
 - Files: [`typed_lowering_o0.svg`](typed_lowering_o0.svg), [`typed_lowering_o2.svg`](typed_lowering_o2.svg)
 
 ## Other docs
