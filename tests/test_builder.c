@@ -379,6 +379,32 @@ static void test_i32_compares(void) {
     }
 }
 
+static void test_bad_refs_are_an_error(void) {
+    uint8_t *blob=NULL; size_t sz=0;
+    /* operand that does not exist */
+    ccvm_builder_t *b = ccvm_build_new();
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op2(b, CCVM_OP_ADD, x, CCVM_REF_NONE));
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    TEST_ASSERT_NULL(blob);
+    TEST_ASSERT_NOT_NULL(strstr(ccvm_build_error(b), "operand"));
+    ccvm_build_free(b);
+    /* output with no source */
+    b = ccvm_build_new();
+    ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, CCVM_REF_NONE);
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    TEST_ASSERT_NOT_NULL(strstr(ccvm_build_error(b), "output id 10"));
+    ccvm_build_free(b);
+    /* a type error in the typed layer surfaces the same way */
+    b = ccvm_build_new();
+    ccvm_typed_ref_t f = ccvm_typed_input(b, 1, CCVM_TY_F32);
+    ccvm_typed_ref_t i = ccvm_typed_input(b, 2, CCVM_TY_I32);
+    ccvm_typed_output(b, 10, ccvm_typed_sub(b, f, i));
+    TEST_ASSERT_FALSE(ccvm_build_emit(b,&blob,&sz));
+    ccvm_build_free(b);
+}
+
 static void test_o0_keeps_dead_code(void) {
     ccvm_builder_t *b = ccvm_build_new();
     ccvm_build_set_opt(b, CCVM_OPT_O0);
@@ -644,6 +670,7 @@ int main(void) {
     RUN_TEST(test_determinism_same_bytes);
     RUN_TEST(test_o0_o2_equivalence);
     RUN_TEST(test_malformed_blob_rejected);
+    RUN_TEST(test_bad_refs_are_an_error);
     RUN_TEST(test_algebraic_identities);
     RUN_TEST(test_cse_reuses_node);
     RUN_TEST(test_cse_keeps_distinct_i32_consts);

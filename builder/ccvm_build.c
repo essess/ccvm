@@ -515,6 +515,23 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
     *out_blob = NULL; *out_size = 0;
     if (b->err[0]) return false;
 
+    /* Every operand must name an earlier node and every output an existing one. The
+     * passes below index arrays with these, and a caller can hand in CCVM_REF_NONE
+     * (the typed layer returns it on a type error) or a misspelled name's lookup. */
+    for (size_t i=0;i<b->node_count;i++) {
+        const Node *n = &b->nodes[i];
+        if ((n->has_a && n->a_node >= i) || (n->has_b && n->b_node >= i) || (n->has_c && n->c_node >= i)) {
+            snprintf(b->err, sizeof(b->err), "node %u has an operand that is not an earlier node", (unsigned)i);
+            return false;
+        }
+    }
+    for (size_t i=0;i<b->out_count;i++) {
+        if (b->outs[i].src_node >= b->node_count) {
+            snprintf(b->err, sizeof(b->err), "output id %u has no source node", (unsigned)b->outs[i].id);
+            return false;
+        }
+    }
+
     int opt = b->opt_level;
     uint32_t *remap = (uint32_t*)malloc(b->node_count * sizeof(uint32_t));
     uint8_t *alive = (uint8_t*)calloc(b->node_count, 1);

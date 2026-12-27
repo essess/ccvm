@@ -38,4 +38,12 @@ JSON
 "$TOOL" compile "$TMP/g3.json" -o "$TMP/g3.bb"
 "$TOOL" decompile "$TMP/g3.bb" | grep -q "SCALE"
 
+# a misspelled node name is reported, not a crash, and writes no blob
+cat > "$TMP/g4.json" <<'JSON'
+{"inputs":[{"id":1,"name":"a","type":"f32"}],"nodes":[{"id":"s","op":"ADD","a":"a","b":"nope"}],"outputs":[{"id":2,"name":"y","type":"f32","src":"s"}]}
+JSON
+"$TOOL" compile "$TMP/g4.json" -o "$TMP/g4.bb" 2>"$TMP/err4.txt" || true
+grep -q "emit failed" "$TMP/err4.txt"
+test ! -e "$TMP/g4.bb"
+
 echo "cli tests OK"
