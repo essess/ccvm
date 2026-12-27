@@ -184,9 +184,30 @@ static void test_flash(void) {
     ccvm_value_t v; v.f=1; ccvm_set_input(&vm,0,v);
     ccvm_eval(&vm,1); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f); /* on, accum 1 */
     ccvm_eval(&vm,4); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* accum 5 -> off */
-    ccvm_eval(&vm,2); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f); /* off phase restarts immediately: on, accum 2 */
-    ccvm_eval(&vm,3); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* on accum 5 -> off */
+    ccvm_eval(&vm,2); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* off phase, accum 2 */
+    ccvm_eval(&vm,3); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f); /* off accum 5 -> on */
+    ccvm_eval(&vm,5); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f); /* on accum 5 -> off */
     v.f=0; ccvm_set_input(&vm,0,v); ccvm_eval(&vm,1); TEST_ASSERT_FLOAT_WITHIN(0.001f,0,ccvm_get_output(&vm,0).f);
+    /* re-enabling starts a fresh on phase, whatever phase it was disabled in */
+    v.f=1; ccvm_set_input(&vm,0,v); ccvm_eval(&vm,1); TEST_ASSERT_FLOAT_WITHIN(0.001f,1,ccvm_get_output(&vm,0).f);
+}
+
+static void test_flash_off_time(void) {
+    /* on 3 ms, off 2 ms, 1 ms steps: the output reports the phase after each step */
+    uint8_t buf[256]; D in={1,0,CCVM_TYPE_F32}; D out={2,1,CCVM_TYPE_F32};
+    C c[2]; c[0].v=3.0f; c[1].v=2.0f;
+    I ins[2]; memset(ins,0,sizeof(ins));
+    ins[0].op=CCVM_OP_FLASH; ins[0].dst=1; ins[0].a=0; ins[0].b=0; ins[0].c=0;
+    ins[1].op=CCVM_OP_END;
+    size_t sz = build_blob(buf,sizeof(buf),ins,2,c,2,&in,1,&out,1,2,2);
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(buf,(uint32_t)sz,&prog));
+    ccvm_value_t slots[4]; uint32_t state[4]; ccvm_t vm; ccvm_init(&vm,&prog,slots,state);
+    ccvm_value_t v; v.f=1; ccvm_set_input(&vm,0,v);
+    static const float want[10] = {1,1,0,0,1,1,1,0,0,1};
+    for (int i=0;i<10;i++) {
+        ccvm_eval(&vm,1);
+        TEST_ASSERT_FLOAT_WITHIN(0.001f,want[i],ccvm_get_output(&vm,0).f);
+    }
 }
 
 static void test_table1d(void) {
@@ -309,6 +330,7 @@ int main(void) {
     RUN_TEST(test_changed);
     RUN_TEST(test_pulse);
     RUN_TEST(test_flash);
+    RUN_TEST(test_flash_off_time);
     RUN_TEST(test_table1d);
     RUN_TEST(test_table2d);
     RUN_TEST(test_hysteresis_cooling_polarity);

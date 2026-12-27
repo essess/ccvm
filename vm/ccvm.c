@@ -438,24 +438,25 @@ void ccvm_eval(ccvm_t *vm, float dt_ms) {
         } NEXT();
 
         L_CCVM_OP_FLASH: {
+            /* state: [phase (0=idle, 1=on, 2=off), accum] */
             uint32_t *st_on = state_u(vm, ins->a);
             if (!st_on) { set_f(vm,ins->dst,0); NEXT(); }
             uint32_t *st_acc = state_u(vm, (uint16_t)(ins->a+1));
             bool enable = slot_f(vm,ins->b) != 0.0f;
             float time_on = const_f(vm, ins->c);
             float time_off = const_f(vm, (uint16_t)(ins->c+1));
-            bool on = (*st_on != 0);
+            uint32_t phase = *st_on;
             float accum = st_acc ? state_f(vm,(uint16_t)(ins->a+1)) : 0.0f;
-            if (!enable) { on = false; accum = 0.0f; }
+            if (!enable) { phase = 0u; accum = 0.0f; }
             else {
-                if (!on && accum == 0.0f) { on = true; }
+                if (phase == 0u) { phase = 1u; accum = 0.0f; }
                 accum += dt_ms;
-                if (on) { if (accum >= time_on) { on = false; accum = 0.0f; } }
-                else { if (accum >= time_off) { on = true; accum = 0.0f; } }
+                if (phase == 1u) { if (accum >= time_on) { phase = 2u; accum = 0.0f; } }
+                else { if (accum >= time_off) { phase = 1u; accum = 0.0f; } }
             }
-            *st_on = on ? 1u : 0u;
+            *st_on = phase;
             if (st_acc) set_state_f(vm,(uint16_t)(ins->a+1), accum);
-            set_f(vm,ins->dst, on ? 1.0f : 0.0f);
+            set_f(vm,ins->dst, phase == 1u ? 1.0f : 0.0f);
         } NEXT();
 
         L_CCVM_OP_MOD: { float b=slot_f(vm,ins->b); set_f(vm,ins->dst, b!=0.0f ? fmodf(slot_f(vm,ins->a), b) : 0.0f); } NEXT();
@@ -749,24 +750,25 @@ void ccvm_eval(ccvm_t *vm, float dt_ms) {
         } break;
 
         case CCVM_OP_FLASH: {
+            /* state: [phase (0=idle, 1=on, 2=off), accum] */
             uint32_t *st_on = state_u(vm, ins->a);
             if (!st_on) { set_f(vm,ins->dst,0); break; }
             uint32_t *st_acc = state_u(vm, (uint16_t)(ins->a+1));
             bool enable = slot_f(vm,ins->b) != 0.0f;
             float time_on = const_f(vm, ins->c);
             float time_off = const_f(vm, (uint16_t)(ins->c+1));
-            bool on = (*st_on != 0);
+            uint32_t phase = *st_on;
             float accum = st_acc ? state_f(vm,(uint16_t)(ins->a+1)) : 0.0f;
-            if (!enable) { on = false; accum = 0.0f; }
+            if (!enable) { phase = 0u; accum = 0.0f; }
             else {
-                if (!on && accum == 0.0f) { on = true; }
+                if (phase == 0u) { phase = 1u; accum = 0.0f; }
                 accum += dt_ms;
-                if (on) { if (accum >= time_on) { on = false; accum = 0.0f; } }
-                else { if (accum >= time_off) { on = true; accum = 0.0f; } }
+                if (phase == 1u) { if (accum >= time_on) { phase = 2u; accum = 0.0f; } }
+                else { if (accum >= time_off) { phase = 1u; accum = 0.0f; } }
             }
-            *st_on = on ? 1u : 0u;
+            *st_on = phase;
             if (st_acc) set_state_f(vm,(uint16_t)(ins->a+1), accum);
-            set_f(vm,ins->dst, on ? 1.0f : 0.0f);
+            set_f(vm,ins->dst, phase == 1u ? 1.0f : 0.0f);
         } break;
 
 
