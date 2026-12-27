@@ -456,6 +456,8 @@ void ccvm_eval(ccvm_t *vm, float dt_ms) {
             *st_on = on ? 1u : 0u;
             if (st_acc) set_state_f(vm,(uint16_t)(ins->a+1), accum);
             set_f(vm,ins->dst, on ? 1.0f : 0.0f);
+        } NEXT();
+
         L_CCVM_OP_MOD: { float b=slot_f(vm,ins->b); set_f(vm,ins->dst, b!=0.0f ? fmodf(slot_f(vm,ins->a), b) : 0.0f); } NEXT();
         L_CCVM_OP_DIV_I32: { int32_t a=slot_i(vm,ins->a), b=slot_i(vm,ins->b); set_i(vm,ins->dst, (b!=0 && !(a==INT32_MIN && b==-1)) ? a/b : 0); } NEXT();
         L_CCVM_OP_MOD_I32: { int32_t a=slot_i(vm,ins->a), b=slot_i(vm,ins->b); set_i(vm,ins->dst, (b!=0 && !(a==INT32_MIN && b==-1)) ? a%b : 0); } NEXT();
@@ -524,7 +526,6 @@ void ccvm_eval(ccvm_t *vm, float dt_ms) {
         L_CCVM_OP_CMP_EQ_I32: { set_f(vm,ins->dst, (slot_i(vm,ins->a) == slot_i(vm,ins->b)) ? 1.0f:0.0f); } NEXT();
         L_CCVM_OP_I32_TO_F32: { set_f(vm,ins->dst, (float)slot_i(vm,ins->a)); } NEXT();
         L_CCVM_OP_F32_TO_I32: { float v=slot_f(vm,ins->a); if(v!=v) { set_i(vm,ins->dst,0); } else if(v>=2147483648.0f) { set_i(vm,ins->dst,INT32_MAX); } else if(v<=-2147483649.0f) { set_i(vm,ins->dst,INT32_MIN); } else { set_i(vm,ins->dst,(int32_t)v); } } NEXT();
-        } NEXT();
 
 
 #undef NEXT
