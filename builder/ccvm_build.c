@@ -319,6 +319,26 @@ static uint32_t node_const_bits(const Node *n) {
     return bits;
 }
 
+/* True when the node's value is always exactly 0.0f or 1.0f. out_type is not enough:
+ * it is inherited from the first operand, so NEG(bool) is also "bool". */
+static int node_is_canonical_bool(const Node *n) {
+    if (n->is_input) return 0;
+    switch (n->op) {
+        case CCVM_OP_CMP_EQ: case CCVM_OP_CMP_NE: case CCVM_OP_CMP_LT: case CCVM_OP_CMP_LE:
+        case CCVM_OP_CMP_GT: case CCVM_OP_CMP_GE:
+        case CCVM_OP_AND: case CCVM_OP_OR: case CCVM_OP_XOR: case CCVM_OP_NOT:
+        case CCVM_OP_CMP_LT_I32: case CCVM_OP_CMP_EQ_I32: case CCVM_OP_IN_RANGE:
+        case CCVM_OP_HYST: case CCVM_OP_EDGE_RISE: case CCVM_OP_EDGE_FALL:
+        case CCVM_OP_DELAY_ON: case CCVM_OP_DELAY_OFF: case CCVM_OP_SR_LATCH:
+        case CCVM_OP_TOGGLE: case CCVM_OP_PULSE: case CCVM_OP_FLASH: case CCVM_OP_CHANGED:
+            return 1;
+        case CCVM_OP_CONST:
+            return n->has_const && !n->const_is_i32 &&
+                   (node_const_bits(n) == 0u || node_const_bits(n) == 0x3F800000u);
+        default: return 0;
+    }
+}
+
 static uint32_t remap_ref(uint32_t *remap, uint32_t nidx) { return remap ? remap[nidx] : nidx; }
 
 static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level) {
@@ -375,19 +395,17 @@ static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level
         if (aconst && av == 0.0f) { n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return; }
         if (bconst && bv == 1.0f) { n->op = 0xFFFF; n->has_b=0; return; }
     }
-    /* double neg / not */
+    /* double neg / not. NOT(NOT(x)) is x only when x is already 0 or 1: for any other
+     * value it is the way to turn "non-zero" into 1. */
     if ((n->op == CCVM_OP_NEG || n->op == CCVM_OP_NOT) && n->has_a && n->a_node < b->node_count) {
         Node *src = &b->nodes[n->a_node];
-        if (src->op == n->op && src->has_a) { n->op = 0xFFFF; n->a_node = src->a_node; return; }
-    }
-    /* cast round-trip elimination */
-    if ((n->op == CCVM_OP_F32_TO_I32 || n->op == CCVM_OP_I32_TO_F32) && n->has_a && n->a_node < b->node_count) {
-        Node *src = &b->nodes[n->a_node];
-        if ((n->op == CCVM_OP_F32_TO_I32 && src->op == CCVM_OP_I32_TO_F32 && src->has_a) ||
-            (n->op == CCVM_OP_I32_TO_F32 && src->op == CCVM_OP_F32_TO_I32 && src->has_a)) {
-            n->op = 0xFFFF; n->a_node = src->a_node; n->out_type = b->nodes[src->a_node].out_type; return;
+        if (src->op == n->op && src->has_a && src->a_node < b->node_count &&
+            (n->op == CCVM_OP_NEG || node_is_canonical_bool(&b->nodes[src->a_node]))) {
+            n->op = 0xFFFF; n->a_node = src->a_node; return;
         }
     }
+    /* No cast round-trip elimination: f32 -> i32 -> f32 truncates, and i32 -> f32 -> i32
+     * rounds above 2^24, so neither pair is the identity. */
     /* x - x => 0, x xor x => 0 */
     if ((n->op == CCVM_OP_SUB || n->op == CCVM_OP_XOR) && n->has_a && n->has_b && n->a_node == n->b_node) {
         n->op = CCVM_OP_CONST; n->has_const=1; n->const_value=0.0f; n->has_a=0; n->has_b=0; return;

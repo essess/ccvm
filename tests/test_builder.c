@@ -253,6 +253,53 @@ static void test_cse_keeps_distinct_i32_consts(void) {
     }
 }
 
+static void graph_trunc(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t i = ccvm_build_op1(b, CCVM_OP_F32_TO_I32, x);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_I32_TO_F32, i));
+}
+static void graph_int_via_float(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_I32);
+    ccvm_ref_t f = ccvm_build_op1(b, CCVM_OP_I32_TO_F32, x);
+    ccvm_build_output(b, 10, CCVM_TYPE_I32, ccvm_build_op1(b, CCVM_OP_F32_TO_I32, f));
+}
+static void test_cast_round_trip_is_kept(void) {
+    ccvm_value_t big; big.i = 16777217; /* 2^24 + 1 has no float */
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_FLOAT(3.0f,  build_eval(graph_trunc, opt, val_f(3.7f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(-3.0f, build_eval(graph_trunc, opt, val_f(-3.7f), 0).f);
+        TEST_ASSERT_EQUAL_INT32(16777216, build_eval(graph_int_via_float, opt, big, 0).i);
+    }
+}
+
+static void graph_not_not_value(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_NOT, ccvm_build_op1(b, CCVM_OP_NOT, x)));
+    /* NEG(bool) inherits the bool type but is -1 or -0 */
+    ccvm_ref_t neg = ccvm_build_op1(b, CCVM_OP_NEG, ccvm_build_op2(b, CCVM_OP_CMP_GT, x, ccvm_build_const_f32(b, 1.0f)));
+    ccvm_build_output(b, 11, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_NOT, ccvm_build_op1(b, CCVM_OP_NOT, neg)));
+}
+static void graph_not_not_bool(ccvm_builder_t *b) {
+    ccvm_ref_t x = ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t gt = ccvm_build_op2(b, CCVM_OP_CMP_GT, x, ccvm_build_const_f32(b, 1.0f));
+    ccvm_build_output(b, 10, CCVM_TYPE_F32, ccvm_build_op1(b, CCVM_OP_NOT, ccvm_build_op1(b, CCVM_OP_NOT, gt)));
+}
+static void test_double_not_only_folds_for_bools(void) {
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_FLOAT(1.0f, build_eval(graph_not_not_value, opt, val_f(5.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, build_eval(graph_not_not_value, opt, val_f(0.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(1.0f, build_eval(graph_not_not_value, opt, val_f(5.0f), 1).f);
+        TEST_ASSERT_EQUAL_FLOAT(1.0f, build_eval(graph_not_not_bool, opt, val_f(5.0f), 0).f);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, build_eval(graph_not_not_bool, opt, val_f(0.5f), 0).f);
+    }
+    /* the fold still happens where it is exact: CONST, CMP_GT, END */
+    ccvm_builder_t *b = ccvm_build_new(); ccvm_build_set_opt(b, CCVM_OPT_O1); graph_not_not_bool(b);
+    uint8_t *blob=NULL; size_t sz=0; TEST_ASSERT_TRUE(ccvm_build_emit(b,&blob,&sz));
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(blob,(uint32_t)sz,&prog));
+    TEST_ASSERT_EQUAL_UINT16(3, prog.header->instr_count);
+    free(blob); ccvm_build_free(b);
+}
+
 static void test_o0_keeps_dead_code(void) {
     ccvm_builder_t *b = ccvm_build_new();
     ccvm_build_set_opt(b, CCVM_OPT_O0);
@@ -521,6 +568,8 @@ int main(void) {
     RUN_TEST(test_algebraic_identities);
     RUN_TEST(test_cse_reuses_node);
     RUN_TEST(test_cse_keeps_distinct_i32_consts);
+    RUN_TEST(test_cast_round_trip_is_kept);
+    RUN_TEST(test_double_not_only_folds_for_bools);
     RUN_TEST(test_o0_keeps_dead_code);
     RUN_TEST(test_const_fold_unary_binary);
     RUN_TEST(test_golden_blob_size_stable);
