@@ -442,22 +442,25 @@ static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level
     }
 
     if (level < CCVM_OPT_O2) return;
-    if (!is_pure_op(n->op)) return;
 
-    /* constant folding */
-    if (n->op == CCVM_OP_CONST) return;
-    if (n->has_a && !aconst && n->op != CCVM_OP_CONST) {
-        /* may still fold unary/binary if consts */
-    }
-    /* i32 folding */
+    /* i32 folding. These opcodes are not in is_pure_op, so this has to come before that
+     * gate. Arithmetic wraps and the float cast saturates, as the VM does. */
     {
         int32_t ai=0, bi=0;
         int ai_c = (n->has_a && n->a_node < b->node_count) ? node_is_const_i32(&b->nodes[n->a_node], &ai) : 0;
         int bi_c = (n->has_b && n->b_node < b->node_count) ? node_is_const_i32(&b->nodes[n->b_node], &bi) : 0;
+        uint32_t au=(uint32_t)ai, bu=(uint32_t)bi;
         int32_t ri=0; int foldi=0;
-        if (n->op == CCVM_OP_ADD_I32 && ai_c && bi_c) { ri = ai+bi; foldi=1; }
-        else if (n->op == CCVM_OP_SUB_I32 && ai_c && bi_c) { ri = ai-bi; foldi=1; }
-        else if (n->op == CCVM_OP_MUL_I32 && ai_c && bi_c) { ri = ai*bi; foldi=1; }
+        if (n->op == CCVM_OP_ADD_I32 && ai_c && bi_c) { ri = (int32_t)(au+bu); foldi=1; }
+        else if (n->op == CCVM_OP_SUB_I32 && ai_c && bi_c) { ri = (int32_t)(au-bu); foldi=1; }
+        else if (n->op == CCVM_OP_MUL_I32 && ai_c && bi_c) { ri = (int32_t)(au*bu); foldi=1; }
+        else if (n->op == CCVM_OP_F32_TO_I32 && aconst) {
+            if (av != av) ri = 0;
+            else if (av >= 2147483648.0f) ri = INT32_MAX;
+            else if (av <= -2147483648.0f) ri = INT32_MIN;
+            else ri = (int32_t)av;
+            foldi=1;
+        }
         if (foldi) { n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=1; n->const_i32=ri; n->const_value=0; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_I32; return; }
         if ((n->op==CCVM_OP_CMP_LT_I32 || n->op==CCVM_OP_CMP_EQ_I32) && ai_c && bi_c) {
             float rf = 0.0f;
@@ -466,8 +469,12 @@ static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level
             n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=0; n->const_value=rf; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_BOOL; return;
         }
         if (n->op == CCVM_OP_I32_TO_F32 && ai_c) { n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=0; n->const_value=(float)ai; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_F32; return; }
-        if (n->op == CCVM_OP_F32_TO_I32 && aconst) { n->op=CCVM_OP_CONST; n->has_const=1; n->const_is_i32=1; n->const_i32=(int32_t)av; n->has_a=n->has_b=n->has_c=0; n->out_type=CCVM_TYPE_I32; return; }
     }
+
+    if (!is_pure_op(n->op)) return;
+
+    /* constant folding */
+    if (n->op == CCVM_OP_CONST) return;
     float r = 0.0f; int fold = 0;
     if (n->op == CCVM_OP_MUX && aconst) {
         /* cond const: select b or c */
