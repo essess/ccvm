@@ -9,6 +9,25 @@
 void setUp(void) {}
 void tearDown(void) {}
 
+/* Build a graph at one opt level, set input 0, eval once and return one output. */
+typedef void (*graph_fn)(ccvm_builder_t *b);
+static ccvm_value_t build_eval(graph_fn mk, int opt, ccvm_value_t in, uint32_t out_index) {
+    ccvm_value_t r; r.u = 0xDEADBEEFu;
+    ccvm_builder_t *b = ccvm_build_new();
+    ccvm_build_set_opt(b, opt);
+    mk(b);
+    uint8_t *blob=NULL; size_t sz=0;
+    TEST_ASSERT_TRUE_MESSAGE(ccvm_build_emit(b,&blob,&sz), ccvm_build_error(b));
+    ccvm_program_t prog; TEST_ASSERT_TRUE(ccvm_program_load(blob,(uint32_t)sz,&prog));
+    ccvm_value_t slots[64]; uint32_t state[16]; ccvm_t vm; ccvm_init(&vm,&prog,slots,state);
+    ccvm_set_input(&vm,0,in);
+    ccvm_eval(&vm,1.0f);
+    r = ccvm_get_output(&vm,out_index);
+    free(blob); ccvm_build_free(b);
+    return r;
+}
+static ccvm_value_t val_f(float f) { ccvm_value_t v; v.f = f; return v; }
+
 static void test_build_add_and_eval(void) {
     ccvm_builder_t *b = ccvm_build_new();
     TEST_ASSERT_NOT_NULL(b);
@@ -212,6 +231,26 @@ static void test_cse_reuses_node(void) {
     ccvm_eval(&vm,0);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 25.0f, ccvm_get_output(&vm,0).f);
     free(blob); ccvm_build_free(b);
+}
+
+static void graph_distinct_consts(ccvm_builder_t *b) {
+    ccvm_build_input(b, 1, CCVM_TYPE_F32);
+    ccvm_ref_t f0 = ccvm_build_const_f32(b, 0.0f);
+    ccvm_ref_t c5 = ccvm_build_const_i32(b, 5);
+    ccvm_ref_t c7 = ccvm_build_const_i32(b, 7);
+    ccvm_build_output(b, 10, CCVM_TYPE_I32, c5);
+    ccvm_build_output(b, 11, CCVM_TYPE_I32, c7);
+    ccvm_build_output(b, 12, CCVM_TYPE_I32, ccvm_build_op2(b, CCVM_OP_ADD, c5, c7));
+    ccvm_build_output(b, 13, CCVM_TYPE_F32, f0);
+}
+static void test_cse_keeps_distinct_i32_consts(void) {
+    /* i32 consts leave const_value at 0, so comparing that field merged them all */
+    for (int opt = CCVM_OPT_O0; opt <= CCVM_OPT_O2; opt++) {
+        TEST_ASSERT_EQUAL_INT32(5,  build_eval(graph_distinct_consts, opt, val_f(0), 0).i);
+        TEST_ASSERT_EQUAL_INT32(7,  build_eval(graph_distinct_consts, opt, val_f(0), 1).i);
+        TEST_ASSERT_EQUAL_INT32(12, build_eval(graph_distinct_consts, opt, val_f(0), 2).i);
+        TEST_ASSERT_EQUAL_HEX32(0,  build_eval(graph_distinct_consts, opt, val_f(0), 3).u);
+    }
 }
 
 static void test_o0_keeps_dead_code(void) {
@@ -481,6 +520,7 @@ int main(void) {
     RUN_TEST(test_malformed_blob_rejected);
     RUN_TEST(test_algebraic_identities);
     RUN_TEST(test_cse_reuses_node);
+    RUN_TEST(test_cse_keeps_distinct_i32_consts);
     RUN_TEST(test_o0_keeps_dead_code);
     RUN_TEST(test_const_fold_unary_binary);
     RUN_TEST(test_golden_blob_size_stable);

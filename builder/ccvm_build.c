@@ -311,6 +311,14 @@ static int node_is_const_i32(const Node *n, int32_t *out) {
     return 0;
 }
 
+/* Bit pattern a CONST node puts in its slot. */
+static uint32_t node_const_bits(const Node *n) {
+    uint32_t bits = 0;
+    if (n->const_is_i32) memcpy(&bits, &n->const_i32, 4);
+    else memcpy(&bits, &n->const_value, 4);
+    return bits;
+}
+
 static uint32_t remap_ref(uint32_t *remap, uint32_t nidx) { return remap ? remap[nidx] : nidx; }
 
 static void simplify_node(ccvm_builder_t *b, Node *n, uint32_t *remap, int level) {
@@ -487,7 +495,9 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
                 if (remap[j] != (uint32_t)j) continue; /* only canonical */
                 if (m->op != n->op) continue;
                 if (m->op == CCVM_OP_CONST) {
-                    if (m->has_const && n->has_const && m->const_value == n->const_value) { found = (int)j; break; }
+                    /* same kind and same bits: an i32 const keeps const_value at 0, and +0.0 is not -0.0 */
+                    if (m->has_const && n->has_const && !m->const_is_i32 == !n->const_is_i32 &&
+                        node_const_bits(m) == node_const_bits(n)) { found = (int)j; break; }
                     continue;
                 }
                 if (m->has_a==n->has_a && m->has_b==n->has_b && m->has_c==n->has_c &&
@@ -636,9 +646,7 @@ bool ccvm_build_emit(ccvm_builder_t *b, uint8_t **out_blob, size_t *out_size) {
         ins.dst = n->slot;
         if (n->op == CCVM_OP_CONST) {
             uint16_t ci=0;
-            uint32_t bits = 0;
-            if (n->const_is_i32) { memcpy(&bits, &n->const_i32, 4); }
-            else { memcpy(&bits, &n->const_value, 4); }
+            uint32_t bits = node_const_bits(n);
             if (!find_or_add_const(consts,&const_count,1024,bits,&ci)) { free(instrs); free(emit_index); free(last_use); free(pinned); free(remap); free(alive); set_err(b,"too many consts"); return false; }
             ins.a = ci;
         } else if (n->op == CCVM_OP_EDGE_RISE || n->op == CCVM_OP_EDGE_FALL) {
