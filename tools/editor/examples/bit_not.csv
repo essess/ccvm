@@ -1,0 +1,8 @@
+# graph: bit_not.json
+# dt_us: 10000
+relay_active_mask
+0
+1
+255
+65535
+16777215

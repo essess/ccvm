@@ -1,0 +1,21 @@
+{
+  "langrev": "1",
+  "warnings":  [ "no-unused" ],
+  "dependency-search-paths":  [ "lib" ],
+  "dependencies":  [ "raylib6" ],
+  "authors":  [ "ccvm" ],
+  "version": "0.1.0",
+  "sources":  [ "src/**" ],
+  "test-sources":  [ "test/**" ],
+  "c-sources":  [ "../../vm/ccvm.c", "../../builder/ccvm_build.c" ],
+  "cflags":  "-DCCVM_ENABLE_HOOKS",
+  "c-include-dirs":  [ "../../vm", "../../builder" ],
+  "build-dir": "build",
+  "output": "build",
+  "targets": {
+    "editor": {
+      "type": "executable"
+    }
+  },
+  "opt": "O0"
+}

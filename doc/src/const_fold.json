@@ -1,5 +1,5 @@
 {
-  "inputs": [{"id": 1, "name": "x", "type": "f32"}],
+  "inputs": [{"id": 1, "name": "x", "type": "fx"}],
   "nodes": [
     {"id":"c2","op":"CONST","value":2.0},
     {"id":"c3","op":"CONST","value":3.0},
@@ -7,5 +7,5 @@
     {"id":"scaled","op":"MUL","a":"sum","b":"c2"},
     {"id":"y","op":"MUL","a":"x","b":"scaled"}
   ],
-  "outputs": [{"id": 10, "name": "y", "type": "f32", "src": "y"}]
+  "outputs": [{"id": 10, "name": "y", "type": "fx", "src": "y"}]
 }

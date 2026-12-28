@@ -36,11 +36,16 @@ int main(void) {
     ccvm_t vm;
     ccvm_init(&vm, &prog, slots, state);
 
-    ccvm_value_t v; v.f = 3.5f; ccvm_set_input(&vm, (uint32_t)in_a, v);
-    v.f = 2.25f; ccvm_set_input(&vm, (uint32_t)in_b, v);
+    ccvm_value_t v;
+    v.i = 3 * CCVM_FX_ONE + CCVM_FX_ONE / 2;     /* 3.5 in Q16.16 */
+    ccvm_set_input(&vm, (uint32_t)in_a, v);
+    v.i = 2 * CCVM_FX_ONE + CCVM_FX_ONE / 4;     /* 2.25 in Q16.16 */
+    ccvm_set_input(&vm, (uint32_t)in_b, v);
 
-    ccvm_eval(&vm, 16.0f);
+    ccvm_eval(&vm, 16000u); /* 16 ms in microseconds */
 
-    printf("result = %f\n", ccvm_get_output(&vm, (uint32_t)out_r).f);
+    ccvm_fx_t res = ccvm_get_output(&vm, (uint32_t)out_r).i;
+    printf("result = %d.%04d (Q16.16 bits=0x%08x)\n", (int)(res / CCVM_FX_ONE),
+        (int)(((long)(res % CCVM_FX_ONE) * 10000) / CCVM_FX_ONE), (uint32_t)res);
     return 0;
 }

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "unity.h"
 #include "ccvm.h"
+#include "test_fx.h"
 
 static unsigned char buf[512];
 
@@ -31,13 +32,13 @@ static void build_add_program(void) {
     off = (off + 3) & ~3;
 
     ccvm_io_desc_t *inmap = (ccvm_io_desc_t *)(buf + off);
-    inmap[0].id = 10; inmap[0].slot = 0; inmap[0].type = CCVM_TYPE_F32;
-    inmap[1].id = 11; inmap[1].slot = 1; inmap[1].type = CCVM_TYPE_F32;
+    inmap[0].id = 10; inmap[0].slot = 0; inmap[0].type = CCVM_TYPE_FX;
+    inmap[1].id = 11; inmap[1].slot = 1; inmap[1].type = CCVM_TYPE_FX;
     off += 2 * sizeof(ccvm_io_desc_t);
     off = (off + 3) & ~3;
 
     ccvm_io_desc_t *outmap = (ccvm_io_desc_t *)(buf + off);
-    outmap[0].id = 20; outmap[0].slot = 2; outmap[0].type = CCVM_TYPE_F32;
+    outmap[0].id = 20; outmap[0].slot = 2; outmap[0].type = CCVM_TYPE_FX;
     off += 1 * sizeof(ccvm_io_desc_t);
     off = (off + 3) & ~3;
     (void)off;
@@ -76,13 +77,13 @@ void test_add_eval(void) {
     ccvm_t vm;
     ccvm_init(&vm, &prog, slots, state);
 
-    ccvm_value_t v; v.f = 3.5f;
+    ccvm_value_t v; v.i = FX(3500);
     ccvm_set_input(&vm, 0, v);
-    v.f = 2.25f;
+    v.i = FX(2250);
     ccvm_set_input(&vm, 1, v);
-    ccvm_eval(&vm, 16.0f);
+    ccvm_eval(&vm, 16000);
 
-    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 5.75f, ccvm_get_output(&vm, 0).f);
+    TEST_ASSERT_INT32_WITHIN(1, FX(5750), ccvm_get_output(&vm, 0).i);
 }
 
 void test_find_io_by_id(void) {

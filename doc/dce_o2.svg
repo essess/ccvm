@@ -9,53 +9,53 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 143)">
 <title>ccvm</title>
 <polygon fill="white" stroke="transparent" points="-4,4 -4,-143 631,-143 631,4 -4,4"/>
-<text text-anchor="middle" x="313.5" y="-123.8" font-family="monospace" font-size="14.00">CCVM program (format v2, 3 slot words, 0 state words, 1 in / 1 out mapped)</text>
+<text text-anchor="middle" x="313.5" y="-123.8" font-family="monospace" font-size="14.00">CCVM program (format v3, 3 slot words, 0 state words, 1 in / 1 out mapped)</text>
 <text text-anchor="middle" x="313.5" y="-108.8" font-family="monospace" font-size="14.00">estimate: 3 instrs, 2.07 units</text>
 <!-- n0 -->
 <g id="node1" class="node">
 <title>n0</title>
-<path fill="#dbeafe" stroke="#444444" d="M178,-101C178,-101 118,-101 118,-101 112,-101 106,-95 106,-89 106,-89 106,-77 106,-77 106,-71 112,-65 118,-65 118,-65 178,-65 178,-65 184,-65 190,-71 190,-77 190,-77 190,-89 190,-89 190,-95 184,-101 178,-101"/>
-<text text-anchor="middle" x="148" y="-86.2" font-family="monospace" font-size="11.00">IN id=1</text>
-<text text-anchor="middle" x="148" y="-74.2" font-family="monospace" font-size="11.00">slot 0 f32</text>
+<path fill="#dbeafe" stroke="#444444" d="M178,-101C178,-101 125,-101 125,-101 119,-101 113,-95 113,-89 113,-89 113,-77 113,-77 113,-71 119,-65 125,-65 125,-65 178,-65 178,-65 184,-65 190,-71 190,-77 190,-77 190,-89 190,-89 190,-95 184,-101 178,-101"/>
+<text text-anchor="middle" x="151.5" y="-86.2" font-family="monospace" font-size="11.00">IN id=1</text>
+<text text-anchor="middle" x="151.5" y="-74.2" font-family="monospace" font-size="11.00">slot 0 fx</text>
 </g>
 <!-- n2 -->
 <g id="node3" class="node">
 <title>n2</title>
-<path fill="#e5e7eb" stroke="#444444" d="M367,-68C367,-68 260,-68 260,-68 254,-68 248,-62 248,-56 248,-56 248,-44 248,-44 248,-38 254,-32 260,-32 260,-32 367,-32 367,-32 373,-32 379,-38 379,-44 379,-44 379,-56 379,-56 379,-62 373,-68 367,-68"/>
-<text text-anchor="middle" x="313.5" y="-53.2" font-family="monospace" font-size="11.00">MUL</text>
-<text text-anchor="middle" x="313.5" y="-41.2" font-family="monospace" font-size="11.00">dst=2 a=0 b=1 c=0</text>
+<path fill="#e5e7eb" stroke="#444444" d="M391,-68C391,-68 284,-68 284,-68 278,-68 272,-62 272,-56 272,-56 272,-44 272,-44 272,-38 278,-32 284,-32 284,-32 391,-32 391,-32 397,-32 403,-38 403,-44 403,-44 403,-56 403,-56 403,-62 397,-68 391,-68"/>
+<text text-anchor="middle" x="337.5" y="-53.2" font-family="monospace" font-size="11.00">MUL</text>
+<text text-anchor="middle" x="337.5" y="-41.2" font-family="monospace" font-size="11.00">dst=2 a=0 b=1 c=0</text>
 </g>
 <!-- n0&#45;&gt;n2 -->
 <g id="edge1" class="edge">
 <title>n0&#45;&gt;n2</title>
-<path fill="none" stroke="#555555" d="M190.26,-74.67C205.22,-71.65 222.6,-68.15 239.47,-64.74"/>
-<polygon fill="#555555" stroke="#555555" points="240.42,-67.41 247.7,-63.08 239.31,-61.92 240.42,-67.41"/>
+<path fill="none" stroke="#555555" d="M190.18,-76.24C211.34,-72.45 238.46,-67.58 263.6,-63.07"/>
+<polygon fill="#555555" stroke="#555555" points="264.3,-65.79 271.68,-61.62 263.31,-60.28 264.3,-65.79"/>
 </g>
 <!-- n1 -->
 <g id="node2" class="node">
 <title>n1</title>
-<path fill="#fef9c3" stroke="#444444" d="M168,-36C168,-36 128,-36 128,-36 122,-36 116,-30 116,-24 116,-24 116,-12 116,-12 116,-6 122,0 128,0 128,0 168,0 168,0 174,0 180,-6 180,-12 180,-12 180,-24 180,-24 180,-30 174,-36 168,-36"/>
-<text text-anchor="middle" x="148" y="-21.2" font-family="monospace" font-size="11.00">CONST 2</text>
-<text text-anchor="middle" x="148" y="-9.2" font-family="monospace" font-size="11.00">slot 1</text>
+<path fill="#fef9c3" stroke="#444444" d="M202,-36C202,-36 101,-36 101,-36 95,-36 89,-30 89,-24 89,-24 89,-12 89,-12 89,-6 95,0 101,0 101,0 202,0 202,0 208,0 214,-6 214,-12 214,-12 214,-24 214,-24 214,-30 208,-36 202,-36"/>
+<text text-anchor="middle" x="151.5" y="-21.2" font-family="monospace" font-size="11.00">CONST 0x00020000</text>
+<text text-anchor="middle" x="151.5" y="-9.2" font-family="monospace" font-size="11.00">slot 1</text>
 </g>
 <!-- n1&#45;&gt;n2 -->
 <g id="edge2" class="edge">
 <title>n1&#45;&gt;n2</title>
-<path fill="none" stroke="#555555" d="M180.14,-24.09C197.14,-27.42 218.97,-31.69 239.97,-35.8"/>
-<polygon fill="#555555" stroke="#555555" points="239.58,-38.58 247.97,-37.37 240.65,-33.09 239.58,-38.58"/>
+<path fill="none" stroke="#555555" d="M214.03,-28.7C230.01,-31.48 247.37,-34.5 263.86,-37.37"/>
+<polygon fill="#555555" stroke="#555555" points="263.52,-40.15 271.88,-38.76 264.48,-34.63 263.52,-40.15"/>
 </g>
 <!-- n3 -->
 <g id="node4" class="node">
 <title>n3</title>
-<path fill="#dcfce7" stroke="#444444" d="M509,-68C509,-68 449,-68 449,-68 443,-68 437,-62 437,-56 437,-56 437,-44 437,-44 437,-38 443,-32 449,-32 449,-32 509,-32 509,-32 515,-32 521,-38 521,-44 521,-44 521,-56 521,-56 521,-62 515,-68 509,-68"/>
-<text text-anchor="middle" x="479" y="-53.2" font-family="monospace" font-size="11.00">OUT id=10</text>
-<text text-anchor="middle" x="479" y="-41.2" font-family="monospace" font-size="11.00">slot 2 f32</text>
+<path fill="#dcfce7" stroke="#444444" d="M526,-68C526,-68 473,-68 473,-68 467,-68 461,-62 461,-56 461,-56 461,-44 461,-44 461,-38 467,-32 473,-32 473,-32 526,-32 526,-32 532,-32 538,-38 538,-44 538,-44 538,-56 538,-56 538,-62 532,-68 526,-68"/>
+<text text-anchor="middle" x="499.5" y="-53.2" font-family="monospace" font-size="11.00">OUT id=10</text>
+<text text-anchor="middle" x="499.5" y="-41.2" font-family="monospace" font-size="11.00">slot 2 fx</text>
 </g>
 <!-- n2&#45;&gt;n3 -->
 <g id="edge3" class="edge">
 <title>n2&#45;&gt;n3</title>
-<path fill="none" stroke="#555555" d="M379.12,-50C395.54,-50 412.92,-50 428.46,-50"/>
-<polygon fill="#555555" stroke="#555555" points="428.88,-52.8 436.88,-50 428.88,-47.2 428.88,-52.8"/>
+<path fill="none" stroke="#555555" d="M403.12,-50C419.66,-50 437.11,-50 452.49,-50"/>
+<polygon fill="#555555" stroke="#555555" points="452.81,-52.8 460.81,-50 452.81,-47.2 452.81,-52.8"/>
 </g>
 </g>
 </svg>

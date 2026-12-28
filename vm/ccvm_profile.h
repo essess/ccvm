@@ -21,8 +21,8 @@ static inline void ccvm_profile_reset(ccvm_profile_t *p) {
     memset(p, 0, sizeof(*p));
 }
 
-static inline void ccvm_profile_on_begin(void *user, ccvm_t *vm, float dt_ms) {
-    (void)vm; (void)dt_ms;
+static inline void ccvm_profile_on_begin(void *user, ccvm_t *vm, uint32_t dt_us) {
+    (void)vm; (void)dt_us;
     ((ccvm_profile_t*)user)->eval_count++;
 }
 static inline void ccvm_profile_on_instr(void *user, ccvm_t *vm, uint16_t pc, const ccvm_instr_t *ins) {

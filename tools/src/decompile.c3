@@ -4,7 +4,7 @@ import std::io::file;
 import std::collections::list;
 
 const uint MAGIC = 0x4343564Du; // "CCVM"
-const uint VERSION = 2;
+const uint VERSION = 3;
 
 struct Header {
     uint magic;
@@ -78,8 +78,8 @@ fn String op_name(ushort op) {
         case 39: return "MUL_I32";
         case 40: return "CMP_LT_I32";
         case 41: return "CMP_EQ_I32";
-        case 42: return "I32_TO_F32";
-        case 43: return "F32_TO_I32";
+        case 42: return "I32_TO_FX";
+        case 43: return "FX_TO_I32";
         case 44: return "MOD";
         case 45: return "DIV_I32";
         case 46: return "MOD_I32";
@@ -95,18 +95,32 @@ fn String op_name(ushort op) {
         case 56: return "MIN_HOLD";
         case 57: return "MAX_HOLD";
         case 58: return "COUNTER";
-        case 59: return "TIMER_MS";
+        case 59: return "TIMER_US";
         case 60: return "LPF_1P";
+        case 61: return "INIT_STATE";
+        case 62: return "DIV_U32";
+        case 63: return "MOD_U32";
+        case 64: return "SHR_U32";
+        case 65: return "CMP_LT_U32";
+        case 66: return "CLAMP_U32";
+        case 67: return "U32_TO_FX";
+        case 68: return "FX_TO_U32";
+        case 69: return "FX_SHL";
+        case 70: return "FX_SHR";
+        case 71: return "FX_MUL_SHIFT";
+        case 72: return "FX_DIV_SHIFT";
         default: return "UNKNOWN";
     }
 }
 
 fn String type_name(ushort t) {
     switch (t) {
-        case 0: return "f32";
+        case 0: return "fx";
         case 1: return "i32";
         case 2: return "u32";
         case 3: return "bool";
+        case 4: return "fx8";
+        case 5: return "fx24";
         default: return "?";
     }
 }
@@ -124,9 +138,8 @@ fn uint read_u32(char[] buf, usz off) {
          | ((uint)(buf[off + 3] & 0xFF) << 24);
 }
 
-fn float read_f32(char[] buf, usz off) {
-    uint bits = read_u32(buf, off);
-    return bitcast(bits, float);
+fn uint read_bits(char[] buf, usz off) {
+    return read_u32(buf, off);
 }
 
 fn Header read_header(char[] buf) {
@@ -209,9 +222,9 @@ fn void run_decompile(String[] args) {
     off = align4((uint)(off + (usz)h.instr_count * 12));
 
     // consts
-    float[] consts = mem::new_array(float, h.const_count);
+    uint[] consts = mem::new_array(uint, h.const_count);
     for (usz i = 0; i < h.const_count; i++) {
-        consts[i] = read_f32(data, off + i * 4);
+        consts[i] = read_bits(data, off + i * 4);
     }
     off = off + (usz)h.const_count * 4;
 
@@ -252,7 +265,7 @@ fn ushort state_words_for_op(ushort op) {
     }
 }
 
-fn void emit_text(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, IoDesc[] outputs) {
+fn void emit_text(Header h, Instr[] instrs, uint[] consts, IoDesc[] inputs, IoDesc[] outputs) {
     io::printfn("CCVM program (format v%d, %d slot words, %d state words)", h.version, h.slot_count, h.state_words);
     io::printfn("  instrs: %d  consts: %d  inputs: %d  outputs: %d  tables: %d",
         h.instr_count, h.const_count, h.input_count, h.output_count, h.table_count);
@@ -273,7 +286,7 @@ fn void emit_text(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, IoD
     io::printn("");
     io::printn("consts:");
     foreach (i, c : consts) {
-        io::printfn("  [%d] %f", i, c);
+        io::printfn("  [%d] 0x%08x", i, c);
     }
 
     io::printn("");
@@ -288,7 +301,7 @@ fn void emit_text(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, IoD
     }
 }
 
-fn void emit_json(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, IoDesc[] outputs, char[] raw) {
+fn void emit_json(Header h, Instr[] instrs, uint[] consts, IoDesc[] inputs, IoDesc[] outputs, char[] raw) {
     io::print("{\"magic\":\"CCVM\",\"version\":");
     io::printf("%d", h.version);
     io::printf(",\"slot_count\":%d,\"state_words\":%d", h.slot_count, h.state_words);
@@ -310,7 +323,7 @@ fn void emit_json(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, IoD
     io::print(",\"consts\":[");
     foreach (i, c : consts) {
         if (i > 0) io::print(",");
-        io::printf("%f", c);
+        io::printf("%d", c);
     }
     io::print("]");
 
@@ -322,7 +335,7 @@ fn void emit_json(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, IoD
     }
     io::print("]");
     CcvmEstimate est = ccvm_build_estimate(&raw[0], raw.len);
-    io::printf(",\"estimate\":{\"instr_count\":%d,\"total_units\":%.2f}", est.instr_count, est.total_units);
+    io::printf(",\"estimate\":{\"instr_count\":%d,\"total_units\":%d.%02d}", est.instr_count, est.total_units / 100, est.total_units % 100);
     io::print("}");
     io::printn("");
 }

@@ -11,7 +11,7 @@ BLD_SRC := builder/ccvm_build.c
 BLD_OBJ := build/ccvm_build.o
 BLD_LIB := build/libccvm_build.a
 
-.PHONY: all vm builder test test-c test-c3 test-cli test-asan fuzz-build fuzz-smoke clean
+.PHONY: all vm builder test test-c test-c3 test-editor test-cli test-asan fuzz-build fuzz-smoke clean
 
 all: vm builder
 
@@ -21,13 +21,13 @@ builder: $(BLD_LIB)
 build:
 	mkdir -p build
 
-$(VM_OBJ): $(VM_SRC) vm/ccvm.h vm/bytecode.h | build
+$(VM_OBJ): $(VM_SRC) vm/ccvm.h vm/bytecode.h vm/ccvm_fx.h | build
 	$(CC) $(CFLAGS) -c $(VM_SRC) -o $(VM_OBJ)
 
 $(VM_LIB): $(VM_OBJ)
 	$(AR) rcs $(VM_LIB) $(VM_OBJ)
 
-$(BLD_OBJ): $(BLD_SRC) builder/ccvm_build.h vm/bytecode.h | build
+$(BLD_OBJ): $(BLD_SRC) builder/ccvm_build.h vm/bytecode.h vm/ccvm_fx.h | build
 	$(CC) $(CFLAGS) -c $(BLD_SRC) -o $(BLD_OBJ)
 
 $(BLD_LIB): $(BLD_OBJ)
@@ -45,6 +45,9 @@ test-c: vm builder
 
 test-c3:
 	cd tools && c3c test
+
+test-editor:
+	cd tools/editor && c3c test
 
 test-cli:
 	bash tests/test_cli.sh
@@ -73,7 +76,7 @@ test-unchecked: | build
 	$(CC) $(TEST_CFLAGS) -DCCVM_UNCHECKED -Itests/unity -Ivm -Ibuilder tests/test_vm_ops.c tests/unity/unity.c builder/ccvm_build.c vm/ccvm.c -o build/test_vm_ops_uc -lm
 	./build/test_vm_ops_uc
 
-test: test-c test-c3 test-cli test-hooks fuzz-smoke
+test: test-c test-c3 test-editor test-cli test-hooks fuzz-smoke
 
 ASAN_FLAGS := -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ivm -Ibuilder
 
@@ -89,11 +92,13 @@ test-asan: | build
 
 fuzz-build: | build
 	clang -O1 -g -fsanitize=fuzzer,address,undefined -Ivm fuzz/fuzz_load.c vm/ccvm.c -o build/fuzz_load
+	clang -O1 -g -fsanitize=fuzzer,address,undefined -DCCVM_ENABLE_HOOKS -Ivm fuzz/fuzz_load.c vm/ccvm.c -o build/fuzz_load_hooks
 	clang -O1 -g -fsanitize=fuzzer,address,undefined -Ivm -Ibuilder fuzz/fuzz_builder.c builder/ccvm_build.c vm/ccvm.c -o build/fuzz_builder -lm
 
 fuzz-smoke: fuzz-build
 	mkdir -p build/corpus_load build/corpus_builder
 	cd build && ./fuzz_load corpus_load -max_total_time=3 -max_len=4096 >/dev/null
+	cd build && ./fuzz_load_hooks corpus_load -max_total_time=3 -max_len=4096 >/dev/null
 	cd build && ./fuzz_builder corpus_builder -max_total_time=3 -max_len=512 >/dev/null
 	@echo "fuzz-smoke OK"
 

@@ -1,0 +1,10 @@
+# graph: and.json
+# dt_us: 10000
+brake_pedal,vehicle_speed_kph
+1,3
+1,10
+0,3
+1,0
+0,20
+1,4.9
+1,5.1

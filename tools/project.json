@@ -7,7 +7,7 @@
   "targets": {
     "ccvmtool": {
       "type": "executable",
-      "sources": ["src/**"],
+      "sources": ["src/**", "editor/src/graph/graph.c3", "editor/src/io_json.c3", "editor/src/compile_bridge.c3"],
       "c-sources": ["../builder/ccvm_build.c", "../vm/ccvm.c"],
       "c-include-dirs": ["../vm", "../builder"],
       "output": "build"

@@ -5,12 +5,14 @@
 #include <stdint.h>
 
 #define CCVM_MAGIC   0x4343564Du /* "CCVM" */
-#define CCVM_VERSION 2u
+#define CCVM_VERSION 3u
 
-#define CCVM_TYPE_F32 0u
+#define CCVM_TYPE_FX 0u   /* signed Q16.16 fixed point */
 #define CCVM_TYPE_I32 1u
 #define CCVM_TYPE_U32 2u
 #define CCVM_TYPE_BOOL 3u
+#define CCVM_TYPE_FX8 4u
+#define CCVM_TYPE_FX24 5u
 
 typedef enum {
     CCVM_OP_END = 0,
@@ -56,9 +58,9 @@ typedef enum {
     CCVM_OP_MUL_I32,      /* dst, a, b (int32) */
     CCVM_OP_CMP_LT_I32,   /* dst, a, b (int32) */
     CCVM_OP_CMP_EQ_I32,   /* dst, a, b (int32) */
-    CCVM_OP_I32_TO_F32,   /* dst, a */
-    CCVM_OP_F32_TO_I32,   /* dst, a */
-    CCVM_OP_MOD,          /* dst, a, b (fmodf) */
+    CCVM_OP_I32_TO_FX,   /* dst, a */
+    CCVM_OP_FX_TO_I32,   /* dst, a */
+    CCVM_OP_MOD,          /* dst, a, b (Q16.16 remainder) */
     CCVM_OP_DIV_I32,      /* dst, a, b */
     CCVM_OP_MOD_I32,      /* dst, a, b */
     CCVM_OP_SHL,          /* dst, a, b */
@@ -70,11 +72,23 @@ typedef enum {
     CCVM_OP_CLAMP_I32,    /* dst, a, b(lo), c(hi) */
     CCVM_OP_IN_RANGE,     /* dst, a, b(lo), c(hi) -> bool */
     CCVM_OP_SLEW,         /* dst, state_idx, in_slot, rate_up_const, rate_down_const (per ms) */
-    CCVM_OP_MIN_HOLD,     /* dst, state_idx, in_slot, reset_slot */
-    CCVM_OP_MAX_HOLD,     /* dst, state_idx, in_slot, reset_slot */
+    CCVM_OP_MIN_HOLD,     /* dst, state_idx (value,has), in_slot, reset_slot */
+    CCVM_OP_MAX_HOLD,     /* dst, state_idx (value,has), in_slot, reset_slot */
     CCVM_OP_COUNTER,      /* dst, state_idx, inc_slot, dec_slot, reset_slot (i32 state) */
-    CCVM_OP_TIMER_MS,     /* dst, state_idx, run_slot, reset_slot (accumulates dt_ms) */
-    CCVM_OP_LPF_1P,       /* dst, state_idx, in_slot, alpha_const */
+    CCVM_OP_TIMER_US,     /* dst, state_idx, run_slot, reset_slot (accumulates dt_us) */
+    CCVM_OP_LPF_1P,       /* dst, state_idx, in_slot, tau_us_const (uses eval dt_us) */
+    CCVM_OP_INIT_STATE,   /* dst=flag_state_idx, a=value_state_idx, b=init_slot (loads on first eval) */
+    CCVM_OP_DIV_U32,      /* dst, a, b (u32) */
+    CCVM_OP_MOD_U32,      /* dst, a, b (u32) */
+    CCVM_OP_SHR_U32,      /* dst, a, b (u32 logical shift right) */
+    CCVM_OP_CMP_LT_U32,   /* dst, a, b -> FX bool (0/1) */
+    CCVM_OP_CLAMP_U32,    /* dst, a, b(lo), c(hi) */
+    CCVM_OP_U32_TO_FX,   /* dst, a */
+    CCVM_OP_FX_TO_U32,   /* dst, a (saturating) */
+    CCVM_OP_FX_SHL,       /* dst, a, flags=shift bits (saturating) */
+    CCVM_OP_FX_SHR,       /* dst, a, flags=shift bits (rounded arithmetic) */
+    CCVM_OP_FX_MUL_SHIFT, /* dst, a, b, flags=right shift bits */
+    CCVM_OP_FX_DIV_SHIFT, /* dst, a, b, flags=left shift bits before divide */
     CCVM_OP_COUNT
 } ccvm_op_t;
 
@@ -112,7 +126,7 @@ typedef struct {
     uint16_t kind;      /* 1=1D, 2=2D */
     uint16_t x_count;
     uint16_t y_count;   /* 1 for 1D */
-    uint16_t z_offset;  /* index into table data floats (relative to table data start) */
+    uint16_t z_offset;  /* index into table data FX values (relative to table data start) */
     uint16_t x_offset;
     uint16_t y_offset;
 } ccvm_table_desc_t;

@@ -1,0 +1,10 @@
+# graph: add.json
+# dt_us: 10000
+driver_torque_nm,boost_assist_nm
+180,45
+200,0
+250,60
+100,100
+0,0
+300,80
+150,20

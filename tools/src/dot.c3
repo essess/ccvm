@@ -91,9 +91,9 @@ fn void run_dot(String[] args) {
     }
     off = align4((uint)(off + (usz)h.instr_count * 12));
 
-    float[] consts = mem::new_array(float, h.const_count);
+    uint[] consts = mem::new_array(uint, h.const_count);
     for (usz i = 0; i < h.const_count; i++) {
-        consts[i] = read_f32(data, off + i * 4);
+        consts[i] = read_bits(data, off + i * 4);
     }
     off = off + (usz)h.const_count * 4;
 
@@ -123,7 +123,7 @@ fn void run_dot(String[] args) {
     mem::free(outputs);
 }
 
-fn String build_dot(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, IoDesc[] outputs, char[] raw) {
+fn String build_dot(Header h, Instr[] instrs, uint[] consts, IoDesc[] inputs, IoDesc[] outputs, char[] raw) {
     List{GNode} nodes;
     nodes.init(mem);
     List{GEdge} edges;
@@ -148,8 +148,8 @@ fn String build_dot(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, I
         GNode n;
         n.kind = ins.op == 1 ? KIND_CONST : KIND_OP;
         if (ins.op == 1) {
-            float v = (ins.a < consts.len) ? consts[ins.a] : 0.0;
-            n.label = string::tformat("CONST %g", (double)v);
+            uint v = (ins.a < consts.len) ? consts[ins.a] : 0u;
+            n.label = string::tformat("CONST 0x%08x", v);
             n.detail = string::tformat("slot %d", ins.dst);
         } else {
             n.label = op_name(ins.op);
@@ -196,7 +196,7 @@ fn String build_dot(Header h, Instr[] instrs, float[] consts, IoDesc[] inputs, I
     ds.appendf("digraph ccvm {\n");
     ds.appendf("  rankdir=LR;\n");
     CcvmEstimate est = ccvm_build_estimate(&raw[0], raw.len);
-    ds.appendf("  graph [bgcolor=\"white\", fontname=\"monospace\", labelloc=\"t\", label=\"CCVM program (format v%d, %d slot words, %d state words, %d in / %d out mapped)\\nestimate: %d instrs, %.2f units\", splines=spline, nodesep=0.4, ranksep=0.8];\n", h.version, h.slot_count, h.state_words, h.input_count, h.output_count, est.instr_count, est.total_units);
+    ds.appendf("  graph [bgcolor=\"white\", fontname=\"monospace\", labelloc=\"t\", label=\"CCVM program (format v%d, %d slot words, %d state words, %d in / %d out mapped)\\nestimate: %d instrs, %d.%02d units\", splines=spline, nodesep=0.4, ranksep=0.8];\n", h.version, h.slot_count, h.state_words, h.input_count, h.output_count, est.instr_count, est.total_units / 100, est.total_units % 100);
     ds.appendf("  node [shape=box, style=\"rounded,filled\", fontname=\"monospace\", fontsize=11, color=\"#444444\", penwidth=1.0];\n");
     ds.appendf("  edge [color=\"#555555\", penwidth=1.0, arrowsize=0.8];\n");
 

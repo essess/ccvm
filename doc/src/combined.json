@@ -1,5 +1,5 @@
 {
-  "inputs": [{"id": 1, "name": "x", "type": "f32"}],
+  "inputs": [{"id": 1, "name": "x", "type": "fx"}],
   "nodes": [
     {"id":"c2","op":"CONST","value":2.0},
     {"id":"c3","op":"CONST","value":3.0},
@@ -15,5 +15,5 @@
     {"id":"dead1","op":"CONST","value":999.0},
     {"id":"dead2","op":"MUL","a":"dead1","b":"x"}
   ],
-  "outputs": [{"id": 10, "name": "y", "type": "f32", "src": "id1"}]
+  "outputs": [{"id": 10, "name": "y", "type": "fx", "src": "id1"}]
 }

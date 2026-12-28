@@ -1,0 +1,69 @@
+{
+  "nodes": [
+    {
+      "id": 1,
+      "kind": "input",
+      "label": "tps_pct",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 3276800,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 2,
+      "kind": "table1d",
+      "label": "ignition_table",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0,
+      "tc": 5,
+      "tx": [
+        0,
+        1638400,
+        3276800,
+        4915200,
+        6553600
+      ],
+      "ty": [
+        0,
+        327680,
+        786432,
+        1572864,
+        2621440
+      ]
+    },
+    {
+      "id": 3,
+      "kind": "output",
+      "label": "ignition_advance_deg",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    }
+  ],
+  "links": [
+    {
+      "from_node": 1,
+      "from_out": 0,
+      "to_node": 2,
+      "to_in": 0
+    },
+    {
+      "from_node": 2,
+      "from_out": 0,
+      "to_node": 3,
+      "to_in": 0
+    }
+  ]
+}

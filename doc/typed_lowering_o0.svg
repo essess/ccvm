@@ -9,7 +9,7 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 430)">
 <title>ccvm</title>
 <polygon fill="white" stroke="transparent" points="-4,4 -4,-430 1027,-430 1027,4 -4,4"/>
-<text text-anchor="middle" x="511.5" y="-410.8" font-family="monospace" font-size="14.00">CCVM program (format v2, 5 slot words, 0 state words, 2 in / 1 out mapped)</text>
+<text text-anchor="middle" x="511.5" y="-410.8" font-family="monospace" font-size="14.00">CCVM program (format v3, 5 slot words, 0 state words, 2 in / 1 out mapped)</text>
 <text text-anchor="middle" x="511.5" y="-395.8" font-family="monospace" font-size="14.00">estimate: 8 instrs, 7.22 units</text>
 <!-- n0 -->
 <g id="node1" class="node">
@@ -67,7 +67,7 @@
 <g id="node8" class="node">
 <title>n7</title>
 <path fill="#e5e7eb" stroke="#444444" d="M680,-123C680,-123 573,-123 573,-123 567,-123 561,-117 561,-111 561,-111 561,-99 561,-99 561,-93 567,-87 573,-87 573,-87 680,-87 680,-87 686,-87 692,-93 692,-99 692,-99 692,-111 692,-111 692,-117 686,-123 680,-123"/>
-<text text-anchor="middle" x="626.5" y="-108.2" font-family="monospace" font-size="11.00">I32_TO_F32</text>
+<text text-anchor="middle" x="626.5" y="-108.2" font-family="monospace" font-size="11.00">I32_TO_FX</text>
 <text text-anchor="middle" x="626.5" y="-96.2" font-family="monospace" font-size="11.00">dst=3 a=2 b=0 c=0</text>
 </g>
 <!-- n0&#45;&gt;n7 -->
@@ -86,7 +86,7 @@
 <g id="node9" class="node">
 <title>n8</title>
 <path fill="#e5e7eb" stroke="#444444" d="M869,-36C869,-36 762,-36 762,-36 756,-36 750,-30 750,-24 750,-24 750,-12 750,-12 750,-6 756,0 762,0 762,0 869,0 869,0 875,0 881,-6 881,-12 881,-12 881,-24 881,-24 881,-30 875,-36 869,-36"/>
-<text text-anchor="middle" x="815.5" y="-21.2" font-family="monospace" font-size="11.00">F32_TO_I32</text>
+<text text-anchor="middle" x="815.5" y="-21.2" font-family="monospace" font-size="11.00">FX_TO_I32</text>
 <text text-anchor="middle" x="815.5" y="-9.2" font-family="monospace" font-size="11.00">dst=2 a=3 b=0 c=0</text>
 </g>
 <!-- n0&#45;&gt;n8 -->
@@ -118,7 +118,7 @@
 <g id="node3" class="node">
 <title>n2</title>
 <path fill="#fef9c3" stroke="#444444" d="M113,-388C113,-388 12,-388 12,-388 6,-388 0,-382 0,-376 0,-376 0,-364 0,-364 0,-358 6,-352 12,-352 12,-352 113,-352 113,-352 119,-352 125,-358 125,-364 125,-364 125,-376 125,-376 125,-382 119,-388 113,-388"/>
-<text text-anchor="middle" x="62.5" y="-373.2" font-family="monospace" font-size="11.00">CONST 2.8026e&#45;45</text>
+<text text-anchor="middle" x="62.5" y="-373.2" font-family="monospace" font-size="11.00">CONST 0x00000002</text>
 <text text-anchor="middle" x="62.5" y="-361.2" font-family="monospace" font-size="11.00">slot 2</text>
 </g>
 <!-- n2&#45;&gt;n4 -->
@@ -131,7 +131,7 @@
 <g id="node4" class="node">
 <title>n3</title>
 <path fill="#fef9c3" stroke="#444444" d="M113,-323C113,-323 12,-323 12,-323 6,-323 0,-317 0,-311 0,-311 0,-299 0,-299 0,-293 6,-287 12,-287 12,-287 113,-287 113,-287 119,-287 125,-293 125,-299 125,-299 125,-311 125,-311 125,-317 119,-323 113,-323"/>
-<text text-anchor="middle" x="62.5" y="-308.2" font-family="monospace" font-size="11.00">CONST 4.2039e&#45;45</text>
+<text text-anchor="middle" x="62.5" y="-308.2" font-family="monospace" font-size="11.00">CONST 0x00000003</text>
 <text text-anchor="middle" x="62.5" y="-296.2" font-family="monospace" font-size="11.00">slot 3</text>
 </g>
 <!-- n3&#45;&gt;n4 -->

@@ -1,0 +1,11 @@
+# graph: xor.json
+# dt_us: 10000
+cruise_btn_primary,cruise_btn_secondary
+0,0
+1,0
+1,1
+0,1
+0,0
+1,1
+1,0
+0,1

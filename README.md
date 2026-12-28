@@ -6,7 +6,7 @@ Portable, no-alloc, run-to-completion bytecode VM for compiled DAG graphs.
 Extracted and stabilised from the `dag-editor-poc` project (`vm/` domain).
 
 ## What it is
-A small C11 interpreter that executes a pre-compiled bytecode blob (`.bb`).
+A small C11 interpreter that executes a pre-compiled bytecode blob (`.bb`). Everything is integer or signed fixed point (`vm/ccvm_fx.h`; Q16.16 default with Q8.24/Q24.8 presets); the VM uses no floating point and needs no libm.
 At compile time, the builder/tooling lowers a graph into a linear instruction stream (plus
 const/state/I/O tables). At runtime the VM executes that stream top-to-bottom to completion.
 No graph traversal, no heap, no OS calls in the core.
@@ -22,18 +22,22 @@ use the same source.
 - `tools/` — **C3 host-only PC tools**:
   - JSON graph -> `.bb` compiler (uses the C builder).
   - `.bb` decompiler (human-readable text, JSON, or Graphviz DOT).
+  - `tools/editor/` — C3 + raylib/raygui DAG editor, VM stepper, and file picker
+    (loads build debug metadata and drives the VM step API).
   (Embedded users can use the builder directly.)
 
 ## Files
 - `vm/bytecode.h` — blob format + opcodes (the shared contract)
 - `vm/ccvm.h` / `vm/ccvm.c` — VM API + interpreter
+- `vm/ccvm_fx.h` — Q16.16 fixed-point helpers and presets (no floating point)
 - `vm/ccvm_profile.h` — optional hook-based profiling helper (host-side)
 - `builder/ccvm_build.h/.c` — builder/optimizer/emitter
 - `builder/ccvm_typed.h` — typed generic builder wrappers (type-checked lowering)
 - `tests/` — C Unity tests (VM, VM ops/state, builder), hook-enabled tests, CLI test
 - `fuzz/` — libFuzzer harnesses and `fuzz_run.py`
-- `tools/` — C3 CLI tools (`project.json`)
+- `tools/` — C3 CLI tools (`project.json`); `tools/editor/` is the GUI editor
 - `examples/io_example.c` — minimal host integration example
+- `tools/editor/examples/` — automotive example graphs + scenarios for the editor
 - `doc/` — design notes and generated graphs
 
 ## Image / I/O model
@@ -83,9 +87,11 @@ defined, hook code compiles out completely (no struct fields, no branches, no ov
 For profiling, `vm/ccvm_profile.h` provides a hook-based per-opcode counter (host-side, also gated by `CCVM_ENABLE_HOOKS`).
 
 **Intended usage**
-- **Simulator/debugger UI:** attach hooks to show per-instruction execution, pc/op, and inspect `vm->slots`/`vm->state` after each step.
+- **Simulator/debugger UI:** attach hooks to show per-instruction execution, pc/op, and inspect slots/state after each step.
+- **Resumable stepping (hooks build only):** `ccvm_eval_begin(vm, dt_us)`, `ccvm_eval_step(vm)`, `ccvm_eval_abort(vm)`, plus `ccvm_get_slot_bits()` / `ccvm_get_state_bits()` for raw inspection. `ccvm_eval()` in a hooks build runs the same begin/step loop.
 - **Tracing/golden traces:** record instruction streams for known blobs.
 - **Test/debug diagnostics:** use hooks to assert instruction counts, op sequences, and that optimized vs unoptimized runs execute expected paths.
+- Builder debug metadata (`ccvm_build_set_tag`, `ccvm_build_set_name`, `ccvm_build_get_debug`) maps emitted instructions back to graph node tags/names/slots/types for PC tooling; blobs are unchanged.
 
 **Not intended for embedded hot path:** keep hooks disabled in production/embedded builds; use the normal `ccvm_eval()` path.
 
@@ -126,6 +132,7 @@ artifact is `ccvm/build/libccvm.a`.
 make            # builds C libs (VM + builder)
 make test-c     # C Unity tests (VM, ops, state, builder)
 make test-c3    # C3 tool tests
+make test-editor # editor C3 tests
 make test-cli   # CLI end-to-end tests
 make test-hooks # C tests compiled with CCVM_ENABLE_HOOKS
 make test-asan  # C tests with ASan+UBSan
@@ -133,7 +140,7 @@ make test-threaded  # C tests with CCVM_THREADED_DISPATCH
 make test-unchecked # C tests with CCVM_UNCHECKED
 make fuzz-build # build libFuzzer harnesses (clang)
 python3 fuzz/fuzz_run.py [load|builder|all]  # run fuzzing until Ctrl-C (logs to build/fuzz-logs/)
-make test       # test-c + test-c3 + test-cli + test-hooks + fuzz-smoke
+make test       # test-c + test-c3 + test-editor + test-cli + test-hooks + fuzz-smoke
 ```
 
 Standalone VM compile check:
@@ -156,6 +163,7 @@ c3c build ccvmtool
 ```
 
 - `-o <path>`: output `.bb` path (default: `out.bb`).
+- Accepts both the legacy tool graph schema (`inputs`/`nodes` with `op`) and the editor graph JSON schema (`nodes` with `kind` + `links`). Editor graphs are compiled through the same C3 compile bridge at O0, so the resulting `.bb` is byte-identical to the editor's Compile output. The editor writes `<output>.json` next to each compiled `.bb` for exactly this check. Conversely, the editor's Load picker also accepts the compiler-input schema and converts it into an editor graph (see `tools/editor/README.md`).
 - `-O0|-O1|-O2` or `--opt N`: optimization level (default: O2).
   - `O0`: no optimizations (slot reuse still applied).
   - `O1`: O0 + dead code elimination + algebraic/identity simplifications.
@@ -214,22 +222,22 @@ void init(void) {
     ccvm_init(&vm, &prog, slots, state);   /* caller owns buffers */
 }
 
-void step(float dt_ms, float in0) {
-    ccvm_value_t v; v.f = in0;
+void step(uint32_t dt_us, ccvm_fx_t in0) {
+    ccvm_value_t v; v.i = in0;             /* fixed-point for FX values; raw bits for i32/u32 */
     ccvm_set_input(&vm, 0, v);
-    ccvm_eval(&vm, dt_ms);                  /* runs to completion */
-    float out0 = ccvm_get_output(&vm, 0).f;
+    ccvm_eval(&vm, dt_us);                  /* runs to completion; dt in microseconds */
+    ccvm_fx_t out0 = ccvm_get_output(&vm, 0).i;
 }
 ```
 
 ## Rules
 - One eval = run the whole program to completion. No blocking, no waits.
-- Inputs must be set before eval. `dt_ms` is explicit per eval (ms).
+- Inputs must be set before eval. `dt_us` is explicit per eval (uint32_t microseconds; max 4,294,967,295 ≈ 71.58 min). Node time constants remain in milliseconds.
 - State persists across evals (caller owns `state[]`).
 - Blob must be 4-byte aligned in memory (flash arrays are; heap buffers: align).
 
 ## ABI / data contract notes
 - Little-endian, position-independent within the blob.
-- `ccvm_value_t` is a 4-byte union `{float f; int32_t i; uint32_t u;}`.
+- `ccvm_value_t` is a 4-byte union `{int32_t i; uint32_t u;}`. Fixed-point values (`ccvm_fx_t`; Q16.16 default, with Q8.24/Q24.8 presets) live in `.i` (`CCVM_FX_ONE = 65536` for Q16.16).
 - Instruction is 12 bytes: `op,dst,a,b,c,flags` (all uint16_t).
 - See `vm/bytecode.h` for the full opcode list and `doc/` for design rationale.

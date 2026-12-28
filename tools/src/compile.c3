@@ -5,11 +5,14 @@ import std::encoding::json;
 import std::collections::object;
 import std::collections::map;
 import std::core::mem;
+import ccvm_editor::graph;
+import ccvm_editor::iojson;
+import ccvm_editor::bridge;
 
 extern fn void* ccvm_build_new();
 extern fn void  ccvm_build_free(void* b);
 extern fn uint  ccvm_build_input(void* b, uint io_id, ushort type);
-extern fn uint  ccvm_build_const_f32(void* b, float value);
+extern fn uint  ccvm_build_const_fx(void* b, int value);
 extern fn uint  ccvm_build_op1(void* b, ushort op, uint a);
 extern fn uint  ccvm_build_op2(void* b, ushort op, uint a, uint b_node);
 extern fn void  ccvm_build_output(void* b, uint io_id, ushort type, uint src);
@@ -17,8 +20,12 @@ extern fn bool  ccvm_build_emit_file(void* b, ZString path);
 extern fn ZString ccvm_build_error(void* b);
 extern fn void ccvm_build_set_opt(void* b, int level);
 
-struct CcvmEstimate { uint instr_count; float total_units; }
+struct CcvmEstimate { uint instr_count; uint total_units; }
 extern fn CcvmEstimate ccvm_build_estimate(char* blob, usz size);
+
+fn uint cc_build_const_fx_wrap(void* b, double v) {
+    return ccvm_build_const_fx(b, (int)(v * 65536.0));
+}
 
 fn ushort op_from_name(String name) {
     switch (name) {
@@ -50,7 +57,11 @@ fn ushort op_from_name(String name) {
 
 fn ushort type_from_name(String name) {
     switch (name) {
-        case "f32": return 0;
+        case "fx": return 0;
+        case "fx16": return 0;
+        case "fx8": return 4;
+        case "fx24": return 5;
+        case "f32": return 0; // legacy alias
         case "i32": return 1;
         case "u32": return 2;
         case "bool": return 3;
@@ -62,6 +73,15 @@ fn uint lookup_ref(HashMap{String, uint}* m, String name) {
     uint? v = m.get(name);
     if (catch v) return ~(uint)0;
     return v;
+}
+
+fn bool compile_editor_graph_text(String text, String out_path) {
+    graph::Graph g;
+    g.init(mem);
+    if (!iojson::load_graph_from_json(&g, text)) { g.free(); return false; }
+    bool ok = bridge::compile_graph(&g, out_path);
+    g.free();
+    return ok;
 }
 
 fn void run_compile(String[] args) {
@@ -100,6 +120,35 @@ fn void run_compile(String[] args) {
     }
     Object* root = root_opt;
 
+    /* Editor graph JSON ({"nodes":[{"kind":...}],"links":[...]}): compile through
+     * the same C3 compile bridge the editor uses so the .bb is byte-identical. */
+    bool is_editor_graph = false;
+    if (root.is_map()) {
+        if (root.has_key("links")) { is_editor_graph = true; }
+        Object*? nodes_chk = root.get("nodes");
+        if (try nodes_arr = nodes_chk) {
+            if (nodes_arr.is_array()) {
+                foreach (item : nodes_arr.array) {
+                    Object* n0 = item;
+                    if (n0.is_map() && n0.has_key("kind")) { is_editor_graph = true; }
+                    break;
+                }
+            }
+        }
+    }
+    if (is_editor_graph) {
+        if (opt_set && opt_level != 0) {
+            io::eprintfn("warning: editor graph JSON always compiles at O0");
+        }
+        bool ok = compile_editor_graph_text((String)data, out_path);
+        if (!ok) {
+            io::eprintfn("compile failed: %s", bridge::compile_error());
+        } else {
+            io::printfn("wrote %s", out_path);
+        }
+        return;
+    }
+
     /* JSON opt (overridden by cmdline) */
     int json_opt = -1;
     if (try v = root.get_int("opt")) {
@@ -129,7 +178,7 @@ fn void run_compile(String[] args) {
             foreach (item : inputs.array) {
                 Object* obj = item;
                 uint id = (uint)(obj.get_int("id") ?? 0);
-                String type_s = obj.get_string("type") ?? "f32";
+                String type_s = obj.get_string("type") ?? "fx";
                 String name = obj.get_string("name") ?? "";
                 uint node = ccvm_build_input(b, id, type_from_name(type_s));
                 if (name.len > 0) refs.set(name, node);
@@ -147,7 +196,7 @@ fn void run_compile(String[] args) {
                 uint r;
                 if (op_s == "CONST") {
                     double v = obj.get_float("value") ?? 0.0;
-                    r = ccvm_build_const_f32(b, (float)v);
+                    r = cc_build_const_fx_wrap(b, v);
                 } else {
                     ushort op = op_from_name(op_s);
                     String a_name = obj.get_string("a") ?? "";
@@ -171,7 +220,7 @@ fn void run_compile(String[] args) {
             foreach (item : outs.array) {
                 Object* obj = item;
                 uint id = (uint)(obj.get_int("id") ?? 0);
-                String type_s = obj.get_string("type") ?? "f32";
+                String type_s = obj.get_string("type") ?? "fx";
                 String src = obj.get_string("src") ?? "";
                 uint r = lookup_ref(&refs, src);
                 ccvm_build_output(b, id, type_from_name(type_s), r);
@@ -189,7 +238,7 @@ fn void run_compile(String[] args) {
     char[]? blob_opt = file::load_temp(out_path);
     if (try blob = blob_opt) {
         CcvmEstimate est = ccvm_build_estimate(&blob[0], blob.len);
-        io::printfn("wrote %s (estimate: %d instrs, %.2f units)", out_path, est.instr_count, est.total_units);
+        io::printfn("wrote %s (estimate: %d instrs, %d.%02d units)", out_path, est.instr_count, est.total_units / 100, est.total_units % 100);
     } else {
         io::printfn("wrote %s", out_path);
     }

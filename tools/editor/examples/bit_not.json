@@ -1,0 +1,54 @@
+{
+  "nodes": [
+    {
+      "id": 1,
+      "kind": "input",
+      "label": "relay_active_mask",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 2
+    },
+    {
+      "id": 2,
+      "kind": "bit_not",
+      "label": "inactive_mask",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 3,
+      "kind": "output",
+      "label": "inactive_mask",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    }
+  ],
+  "links": [
+    {
+      "from_node": 1,
+      "from_out": 0,
+      "to_node": 2,
+      "to_in": 0
+    },
+    {
+      "from_node": 2,
+      "from_out": 0,
+      "to_node": 3,
+      "to_in": 0
+    }
+  ]
+}

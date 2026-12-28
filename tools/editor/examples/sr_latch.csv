@@ -1,0 +1,12 @@
+# graph: sr_latch.json
+# dt_us: 10000
+start_condition,stop_condition
+1,0
+0,0
+0,1
+0,0
+1,0
+1,1
+0,0
+1,0
+0,1

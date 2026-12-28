@@ -1,0 +1,10 @@
+# graph: input.json
+# dt_us: 10000
+tps_pct
+0
+12
+25
+50
+75
+100
+120

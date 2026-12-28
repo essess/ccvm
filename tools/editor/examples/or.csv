@@ -1,0 +1,10 @@
+# graph: or.json
+# dt_us: 10000
+door_open,hood_open
+0,0
+1,0
+0,1
+1,1
+0,0
+1,1
+0,1

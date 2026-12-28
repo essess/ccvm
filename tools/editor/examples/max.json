@@ -1,0 +1,72 @@
+{
+  "nodes": [
+    {
+      "id": 1,
+      "kind": "input",
+      "label": "idle_base_pct",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 786432,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 2,
+      "kind": "const",
+      "label": "cold_start_boost",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 1638400,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 3,
+      "kind": "max",
+      "label": "idle_target",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 4,
+      "kind": "output",
+      "label": "idle_target_pct",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    }
+  ],
+  "links": [
+    {
+      "from_node": 1,
+      "from_out": 0,
+      "to_node": 3,
+      "to_in": 0
+    },
+    {
+      "from_node": 2,
+      "from_out": 0,
+      "to_node": 3,
+      "to_in": 1
+    },
+    {
+      "from_node": 3,
+      "from_out": 0,
+      "to_node": 4,
+      "to_in": 0
+    }
+  ]
+}

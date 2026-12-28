@@ -1,0 +1,108 @@
+{
+  "nodes": [
+    {
+      "id": 1,
+      "kind": "input",
+      "label": "oil_pressure_kpa",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 19660800,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 2,
+      "kind": "const",
+      "label": "oil_ok_kpa",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 6553600,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 3,
+      "kind": "cmp_ge",
+      "label": "oil_ok",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 4,
+      "kind": "const",
+      "label": "initial_out",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 5,
+      "kind": "delay_on",
+      "label": "oil_ready_delay",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 500000,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    },
+    {
+      "id": 6,
+      "kind": "output",
+      "label": "oil_ready",
+      "x": 0.0,
+      "y": 0.0,
+      "p0": 0,
+      "p1": 0,
+      "p2": 0,
+      "flags": 0,
+      "vt": 0
+    }
+  ],
+  "links": [
+    {
+      "from_node": 1,
+      "from_out": 0,
+      "to_node": 3,
+      "to_in": 0
+    },
+    {
+      "from_node": 2,
+      "from_out": 0,
+      "to_node": 3,
+      "to_in": 1
+    },
+    {
+      "from_node": 3,
+      "from_out": 0,
+      "to_node": 5,
+      "to_in": 0
+    },
+    {
+      "from_node": 4,
+      "from_out": 0,
+      "to_node": 5,
+      "to_in": 1
+    },
+    {
+      "from_node": 5,
+      "from_out": 0,
+      "to_node": 6,
+      "to_in": 0
+    }
+  ]
+}
